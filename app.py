@@ -42,6 +42,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
                                RedirectResponse, Response)
 
 import regions
+import site_cost
 import xlsx
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -2314,6 +2315,7 @@ def priority_pull(d_from: dt.date, d_to: dt.date):
 # התוכנית נבנית ב-SQL (bi_site_sales_plan, קריאה בלבד); הכתיבה כאן דרך REST, כי מחיקה
 # ב-SQL שנשלח מהכלים חסומה על ידי מגן הבטיחות. רווח זמני מעלות האתר (raw_price_-_base).
 WEB_VAT = 1.18
+WEB_DELIVERY_PROFIT = 0.10     # רווח על הובלה = 10% ממחיר ההובלה (דורון, 29.11.2026)
 
 
 def _sb_req(method, path, body=None, prefer="return=minimal"):
@@ -2410,8 +2412,9 @@ def sync_site_sales(d_from, d_to):
         ship = float(o.get("shipping") or 0)
         if ship > 0:
             net = round(ship / WEB_VAT, 2)
-            rows.append(dict(base, partname="DELWEB", pdes="הובלה", qprice=net, qprofit=0,
-                             line_no=ln, tquant=1, qprice_list=net, qprofit_list=0)); ln += 1
+            dprof = round(net * WEB_DELIVERY_PROFIT, 2)   # הובלה: רווח 10% מהמחיר (דורון, 29.11.2026)
+            rows.append(dict(base, partname="DELWEB", pdes="הובלה", qprice=net, qprofit=dprof,
+                             line_no=ln, tquant=1, qprice_list=net, qprofit_list=dprof)); ln += 1
         fee = round(float(o.get("total") or 0) - lines_total - ship, 2)   # הרכבה/עמלה שמעל השורות
         if fee > 0.5:
             net = round(fee / WEB_VAT, 2)
@@ -2422,6 +2425,83 @@ def sync_site_sales(d_from, d_to):
         n_prov += 1
     if n_ret or n_red or n_prov:
         print(f"site-sales: provisional {n_prov}, redated {n_red}, retired {n_ret}", flush=True)
+
+
+# ---------- רווח גולמי לפי עלות האתר (דורון, 29–30.11.2026) ----------
+# מחירון העלות שבאתר (raw_price_-_base) מייצג את עלות המוצר בכל הערוצים, גם בסניפים. לכן הרווח
+# בינשוף (qprofit) מחושב לפיו: מחיר פחות עלות האתר חלקי 1.18, והובלה = 10% מהמחיר. הרווח של
+# פריוריטי נשמר ב-qprofit_pri. החישוב עצמו ב-SQL (bi_site_cost_apply, נקרא מתוך bi_alloc_discounts),
+# מהתאריך שב-bi_site_cost_cfg.from_date (null = כבוי). כאן רק שני דברים שה-SQL לא יכול לעשות:
+# (1) להתאים מק"ט חדש של פריוריטי למוצר באתר (site_cost.match) — מק"טים של ספות נולדים כל יום;
+# (2) לקרוא פעם ביום את העלויות מהאתר. עלות שהשתנתה חלה מאותו יום והלאה (bi_site_cost_hist).
+_site_products = {"at": 0.0, "rows": []}
+
+
+def _site_products_cached():
+    if _site_products["rows"] and time.time() - _site_products["at"] < 6 * 3600:
+        return _site_products["rows"]
+    raw = sb_select("bi_site_products?select=product_id,name,cost&cost=gt.0&limit=5000")
+    _site_products["rows"] = site_cost.prep_site(
+        [{"id": r["product_id"], "name": r.get("name"), "cost": r.get("cost")} for r in raw])
+    _site_products["at"] = time.time()
+    return _site_products["rows"]
+
+
+def site_cost_map(since: dt.date) -> int:
+    """מתאים מק"טים שנמכרו מ-since ועדיין אין להם מוצר באתר. מק"ט בלי התאמה חד-משמעית נשאר
+    על הרווח של פריוריטי, ונבדק שוב בסבב הבא (למשל כשפרטי המק"ט מגיעים מפריוריטי)."""
+    cfg = sb_select("bi_site_cost_cfg?select=from_date&id=eq.1")
+    start = (cfg[0].get("from_date") if cfg else None)
+    if not start:
+        return 0
+    since = max(since, dt.date.fromisoformat(start))
+    parts = sb_rpc("bi_site_cost_unmapped", {"p_from": since.isoformat()}) or []
+    site = _site_products_cached()
+    if not parts or not site:
+        return 0
+    rows = []
+    for part in parts:
+        pick, how = site_cost.match(part, site)
+        if pick:
+            rows.append({"partname": part["partname"], "product_id": pick["id"], "how": how})
+    for i in range(0, len(rows), 500):
+        sb_upsert("bi_part_site_cost?on_conflict=partname", rows[i:i + 500])
+    if rows:
+        print(f"site-cost: matched {len(rows)} new part(s) of {len(parts)} unmatched", flush=True)
+    return len(rows)
+
+
+def sync_site_costs() -> int:
+    """קריאה יומית של עלויות המוצרים מהאתר (מפתח קריאה בלבד, עד בקשה בשנייה)."""
+    auth = _woo_auth()
+    if not auth:
+        return 0
+    rows, page, pages = [], 1, 1
+    while page <= pages and page <= 30:
+        url = (f"{WOO_API}/products?per_page=100&page={page}&status=any"
+               f"&_fields=id,name,status,meta_data")
+        req = urllib.request.Request(url, headers={"Authorization": auth, "User-Agent": "divani-bi/1.0",
+                                                   "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=90) as r:
+            data = json.loads(r.read().decode("utf-8"))
+            pages = int({k.lower(): v for k, v in dict(r.headers).items()}.get("x-wp-totalpages") or 1)
+        for pr in data:
+            cost = ""
+            for m in (pr.get("meta_data") or []):
+                if m.get("key") == "raw_price_-_base" and m.get("value") not in (None, ""):
+                    try:
+                        cost = float(m.get("value"))
+                    except (TypeError, ValueError):
+                        cost = ""
+            rows.append({"id": pr["id"], "name": pr.get("name"), "status": pr.get("status"), "cost": cost})
+        page += 1
+        time.sleep(1.1)
+    if len(rows) < 100:      # קריאה חלקית או אתר ריק — לא נוגעים בעלויות
+        raise RuntimeError(f"site costs: only {len(rows)} products read")
+    changed = sb_rpc("bi_site_cost_snapshot", {"p_rows": rows}) or 0
+    _site_products["at"] = 0.0
+    print(f"site-cost: {len(rows)} products read, {changed} cost change(s)", flush=True)
+    return len(rows)
 
 
 def sync_window(kind: str, d_from: dt.date, d_to: dt.date, skip_if_empty: bool = False):
@@ -2437,6 +2517,11 @@ def sync_window(kind: str, d_from: dt.date, d_to: dt.date, skip_if_empty: bool =
     # הגולמי (מחירון) נשמר ב-qprice_list/qprofit_list, והנטו אחרי ההנחה ב-qprice/qprofit,
     # כך שכל מסך מראה רווח לפי פריט על המחיר ששולם. סכום ההזמנה לא משתנה. ה-RPC אידמפוטנטי.
     # מגודר: כשל כאן לעולם לא מפיל את הסנכרון.
+    # מק"טים חדשים בחלון מותאמים למוצר באתר לפני חישוב הרווח (bi_alloc_discounts מחיל את עלות האתר).
+    try:
+        site_cost_map(d_from)
+    except Exception as e:
+        print("site-cost map failed:", repr(e)[:300], flush=True)
     try:
         sb_rpc("bi_alloc_discounts", {"p_from": d_from.isoformat(), "p_to": d_to.isoformat()})
     except Exception as e:
@@ -3645,6 +3730,7 @@ def _refresher():
     last_web = None
     last_prices = None
     last_cert = None
+    last_costs = None     # עלויות המוצרים באתר (רווח לפי עלות האתר)
     last_ops = None       # רשימת הבוקר של ינשוף גיבור (07:30)
     while True:
         try:
@@ -3669,6 +3755,14 @@ def _refresher():
             # Priority list price snapshot — the other half of price control, and
             # equally unrecoverable after the fact. Its own guard and its own marker
             # so a failure on one side never costs the other side its day.
+            # עלויות המוצרים באתר — פעם ביום, לפני הסנכרון הלילי שמחשב את הרווח לפיהן.
+            if now.hour >= 2 and _due(last_costs, "site_costs", today):
+                try:
+                    sync_site_costs()
+                    last_costs = today
+                    _job_mark("site_costs", today)
+                except Exception as e:
+                    print("site-costs read failed:", repr(e)[:300], flush=True)
             if now.hour >= WEB_HOUR and _due(last_cert, "site_cert", today):
                 try:
                     check_site_cert()
