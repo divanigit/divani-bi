@@ -2407,7 +2407,7 @@ def sync_site_sales(d_from, d_to):
         num = str(o["number"]); on = "WEB" + num; site = o["site_date"]
         sb_delete("bi_order_lines?ordname=eq." + on)
         try:
-            mark_orders_seen([{"o": on}])
+            mark_orders_seen([{"o": on, "d": site}])
         except Exception as e:
             print("order-seen (web) failed:", repr(e)[:200], flush=True)
         base = {"ordname": on, "ord_date": site, "agent": site_agent, "custname": (o.get("cust") or ("W" + num)),
@@ -2525,34 +2525,51 @@ def sync_site_costs() -> int:
 # תאריך בלבד (CURDATE), בלי שעה. לכן הינשוף רושם ב-bi_order_seen מתי ראה כל הזמנה לראשונה
 # (הסנכרון רץ כל REFRESH_MINUTES דקות, ולכן הדיוק הוא עד רבע שעה). הזמנת אתר זמנית (WEB<מספר>)
 # נרשמת כשנוצרת, וכשההזמנה מופיעה בפריוריטי עם REFERENCE היא יורשת את הזמן של הזמנת האתר.
-# הטבלה חייבת להיווצר ב-Supabase ביד (SQL בתיאור ה-PR). אין היסטוריה לפני היום הראשון של הרישום.
+# הרישום יושב בתוך bi_clarity_daily (day = תאריך ההזמנה, dim = 'seen:<מספר הזמנה>', metrics.at = הזמן),
+# ולא בטבלה משלו: דורון בחר ב-30.11 לא ליצור טבלה חדשה, כי חשבון ה-Supabase של הינשוף לא אותר.
+# מסך קלריטי קורא תמיד לפי dim מפורש, ולכן השורות האלה לא מפריעות לו. אין היסטוריה לפני היום הראשון.
+_SEEN_DIM = "seen:"     # תווית השורות של "מתי ראינו" בתוך bi_clarity_daily
+
+
 def mark_orders_seen(rows: list):
+    """rows: פריטים עם o (מספר הזמנה), d (תאריך ההזמנה) ואופציונלית wr (מספר הזמנת אתר)."""
     if not rows:
         return
     now = dt.datetime.now(IL).isoformat()
-    seen, webs = {}, {}
+    seen, days, webs = {}, {}, {}
     for r in rows:
         on = r.get("o") or r.get("ordname") or ""
         if not on or on in seen:
             continue
         seen[on] = now
+        days[on] = (r.get("d") or r.get("ord_date") or now[:10])[:10]
         wr = (r.get("wr") or "").strip()
         if wr.isdigit():
             webs[on] = "WEB" + wr
     if webs:
         # הזמנת פריוריטי של הזמנת אתר יורשת את הזמן שבו הזמנת האתר נראתה (היא נכנסה למסך קודם)
-        names = ",".join(sorted(set(webs.values())))
+        names = ",".join(sorted({_SEEN_DIM + w for w in webs.values()}))
         try:
-            got = sb_select("bi_order_seen?select=ordname,seen_at&ordname=in.(" + urllib.parse.quote(names) + ")")
+            got = sb_select("bi_clarity_daily?select=dim,metrics&dim=in.(" + urllib.parse.quote(names) + ")")
         except Exception:
             got = []
-        at = {g["ordname"]: g["seen_at"] for g in (got or []) if g.get("seen_at")}
+        at = {}
+        for g in (got or []):
+            t = (g.get("metrics") or {}).get("at")
+            if t:
+                at[g["dim"][len(_SEEN_DIM):]] = t
         for on, w in webs.items():
             if w in at:
                 seen[on] = at[w]
-    out = [{"ordname": on, "seen_at": t} for on, t in seen.items()]
+    out = [{"day": days[on], "dim": _SEEN_DIM + on, "metrics": {"at": t}, "fetched_at": now}
+           for on, t in seen.items()]
     for i in range(0, len(out), 500):
-        sb_upsert_keep("bi_order_seen?on_conflict=ordname", out[i:i + 500])
+        sb_upsert_keep("bi_clarity_daily?on_conflict=day,dim", out[i:i + 500])
+
+
+# תת-שאילתה: מספר הזמנה ← הזמן הראשון שנראתה (אם יש שתי שורות, למשל אחרי שינוי תאריך, הראשונה)
+_SEEN_SQL = ("(select substr(dim, %d) ordname, min((metrics->>'at')::timestamptz) seen_at "
+             "from bi_clarity_daily where dim like 'seen:%%' group by 1)" % (len(_SEEN_DIM) + 1))
 
 
 # כללי הברזל של מסך המכירות (כמו בשאלה החופשית): בלי מבוטלות, בלי תחזית, בלי תצוגה.
@@ -2570,7 +2587,7 @@ def _hc_day(day: dt.date, cutoff: dt.datetime):
         f"count(*) filter (where sn.seen_at <= '{cutoff.isoformat()}') n_cut, "
         f"coalesce(sum(o.s) filter (where sn.seen_at <= '{cutoff.isoformat()}'),0) s_cut, "
         "count(*) filter (where sn.seen_at is null) n_unk "
-        "from o left join bi_order_seen sn using (ordname)"
+        f"from o left join {_SEEN_SQL} sn using (ordname)"
     )
     out = sb_rpc("bi_ask_sql", {"p_sql": sql})
     rows = out.get("rows") if isinstance(out, dict) else out
@@ -2625,7 +2642,7 @@ def api_hourcmp(request: Request):
     now = dt.datetime.now(IL)
     today = now.date()
     try:
-        first = sb_rpc("bi_ask_sql", {"p_sql": "select min(seen_at) since from bi_order_seen"})
+        first = sb_rpc("bi_ask_sql", {"p_sql": f"select min(seen_at) since from {_SEEN_SQL} x"})
         fr = first.get("rows") if isinstance(first, dict) else first
         since = ((fr or [{}])[0] or {}).get("since") if isinstance(fr, list) else None
         since_dt = None
@@ -2663,7 +2680,8 @@ def sync_window(kind: str, d_from: dt.date, d_to: dt.date, skip_if_empty: bool =
     # השוואה לפי שעה (דורון, 30.11.2026): פריוריטי שומרת להזמנה תאריך בלבד, ולכן
     # נרשם כאן מתי הינשוף ראה כל הזמנה לראשונה. מגודר: כשל כאן לא מפיל את הסנכרון.
     try:
-        mark_orders_seen(rows)
+        lo_seen = (dt.datetime.now(IL).date() - dt.timedelta(days=3)).isoformat()   # רק ימים אחרונים: הסנכרון הלילי של 120 יום לא ממלא את הטבלה
+        mark_orders_seen([r for r in rows if (r.get("d") or "") >= lo_seen])
     except Exception as e:
         print("order-seen failed:", repr(e)[:300], flush=True)
     # skip_if_empty guards the OLD windows: bi_replace_window deletes the window first,
