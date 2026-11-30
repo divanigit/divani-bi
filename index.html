@@ -166,6 +166,9 @@ if(location.protocol==='file:'){document.addEventListener('DOMContentLoaded',fun
   th.sasc,th.sdesc{color:var(--tx);box-shadow:inset 0 -2px 0 var(--tx)}
   .sortreset{display:block;margin:0 0 8px auto;font-family:inherit;font-size:12px;min-height:34px;padding:6px 12px;border-radius:999px;border:1px solid var(--line2);background:var(--surface);color:var(--tx2);cursor:pointer}
   .sortreset:hover{color:var(--tx)}
+  /* השוואה לפי שעה (דורון, 30.11.2026): "היום עד עכשיו" מול "אתמול עד אותה שעה" */
+  .hcmp{background:var(--surface);border-radius:10px;padding:9px 11px;margin:-6px 0 14px;font-size:13px;line-height:1.6}
+  .hcmp .t{font-size:11px;color:var(--tx3)}.hcmp b{font-variant-numeric:tabular-nums}.hcmp .up{color:var(--okfg)}.hcmp .dn{color:var(--dfg)}.hcmp .mut{color:var(--tx3)}
   .kpi{background:var(--surface);border-radius:10px;padding:9px 11px}.kpi .l{font-size:11px;color:var(--tx3)}.kpi .v{font-size:17px;font-weight:500;font-variant-numeric:tabular-nums;margin-top:2px}
   /* אחוז מהמחזור — תיבה אחת עם המספר הראשי, וחץ שפותח את ההתפלגות.
      סגורה כברירת מחדל: המספר שצריך לקפוץ לעין הוא אחד, לא ארבעה */
@@ -873,6 +876,7 @@ if(location.protocol==='file:'){document.addEventListener('DOMContentLoaded',fun
   <div class="notice" id="notice"></div>
 
   <div class="kpis" id="kpis"></div>
+  <div id="hcmp" class="hcmp" style="display:none"></div>
   <div id="kpipct"></div>
   <div id="pendtr" style="display:none"></div>
   <p class="hint" id="hint">הקש על שורה כדי לצלול · גלול הצידה לעוד עמודות</p>
@@ -3654,7 +3658,40 @@ if(location.protocol==='file:'){document.addEventListener('DOMContentLoaded',fun
     // רצועת האחוזים שייכת למסך המזומן בלבד — מנקים אותה לפני כל מסך אחר,
     // אחרת היא נשארת תלויה מתחת לאריחים של מסך שאין לה בו משמעות
     var kp=document.getElementById('kpipct');if(kp)kp.innerHTML='';
-    var R=ROOT();if(view==='cash'){renderCashKpis(R);}else if(view==='collect'){renderCollectKpis(R);}else if(view==='dim'){renderDimKpis(R);}else{renderKpis(R);}renderMeta(R);renderStage(R);}
+    var R=ROOT();if(view==='cash'){renderCashKpis(R);}else if(view==='collect'){renderCollectKpis(R);}else if(view==='dim'){renderDimKpis(R);}else{renderKpis(R);}renderMeta(R);renderStage(R);renderHourCmp();}
+
+  // השוואה לפי שעה (דורון, 30.11.2026: "כמה היה מחזור המכירות בדיוק בשעה הזו אתמול? לעומת כרגע").
+  // מופיעה רק כשהתקופה היא "היום" במסכי סוכנים/סניפים. השרת רושם מתי ראה כל הזמנה לראשונה
+  // (כל רבע שעה), ולכן "אתמול עד אותה שעה" קיים רק מהיום שבו הרישום התחיל.
+  var hcmpCache={key:null,data:null};
+  function renderHourCmp(){
+    var el=document.getElementById('hcmp');if(!el)return;
+    var today=anchor();
+    var show=(view==='agents'||view==='branches')&&state.from===today&&state.to===today&&!isKeren();
+    if(!show){el.style.display='none';return;}
+    var key=today+'|'+Math.floor(Date.now()/60000);
+    if(hcmpCache.key===key&&hcmpCache.data){paintHourCmp(hcmpCache.data);return;}
+    fetch('/api/hourcmp',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      if(j&&!j.error){hcmpCache.key=key;hcmpCache.data=j;if(state.from===anchor()&&state.to===anchor())paintHourCmp(j);}
+      else el.style.display='none';
+    }).catch(function(){el.style.display='none';});
+  }
+  function paintHourCmp(j){
+    var el=document.getElementById('hcmp');
+    var T=j.today||{};
+    var h='<div class="t">עד השעה '+esc(j.now)+'</div>';
+    h+='היום: <b>'+ils(T.s||0)+'</b> <span class="mut">('+(T.n||0)+' הזמנות)</span>';
+    (j.cmp||[]).forEach(function(c){
+      h+='<br>'+esc(c.l)+' עד אותה שעה: ';
+      if(!c.ok){h+='<span class="mut">אין עדיין נתון (הרישום לפי שעה התחיל '+(j.since?esc(j.since):'היום')+')</span> · כל היום: <b>'+ils(c.s||0)+'</b>';return;}
+      h+=(c.est?'≈':'')+'<b>'+ils(c.s_cut||0)+'</b> <span class="mut">('+(c.n_cut||0)+' הזמנות'+(c.est?', הערכה':'')+')</span>';
+      if(c.s_cut>0){var d=100*((T.s||0)-c.s_cut)/c.s_cut;h+=' <span class="'+(d>=0?'up':'dn')+'">'+(d>=0?'+':'')+d.toFixed(0)+'%</span>';}
+      h+=' <span class="mut">· כל היום: '+ils(c.s||0)+'</span>';
+    });
+    var est=(j.cmp||[]).some(function(c){return c.est;});
+    h+='<br><span class="mut" style="font-size:11px">מכירות לפני מע"מ, לפי מתי ההזמנה הגיעה לינשוף (עד רבע שעה אחרי ההקלדה בפריוריטי).'+(est?' ≈ הערכה: מיומן הסנכרון ידוע רק כמה הזמנות נכנסו עד השעה, והסכום חושב לפי החלק היחסי.':'')+'</span>';
+    el.innerHTML=h;el.style.display='block';
+  }
 
   /* ---------- מכירות האתר ----------
      נתח האתר מכלל המכירות, לא רק השקלים. בשקלים מוחלטים אי אפשר לדעת אם
