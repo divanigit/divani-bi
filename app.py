@@ -42,6 +42,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
                                RedirectResponse, Response)
 
 import regions
+import voicenter as vc   # מרכזיית ווייסנטר → bi_calls (דורון, 2.12.2026)
 import site_cost
 import xlsx
 
@@ -65,6 +66,8 @@ DASH_PASS_EYAL = os.environ.get("DASH_PASS_EYAL", "")  # אייל (דיגיטא�
 CLARITY_TOKEN = os.environ.get("CLARITY_TOKEN", "")  # Microsoft Clarity → Settings → Data export → API token
 OWL_CART_SECRET = os.environ.get("OWL_CART_SECRET", "")  # לכידת עגלות מהאתר: חתימת HMAC משותפת עם התוסף
 HEALTH_SHARE_TOKEN = os.environ.get("HEALTH_SHARE_TOKEN", "")  # קישור בריאות האתר לדיגיטאץ' — טוקן נפרד, מסך אחד בלבד, בלי שום גישה לינשוף
+VOICENTER_API_CODE = os.environ.get("VOICENTER_API_CODE", "")  # קוד הגישה ל-Call Log API של ווייסנטר. ריק = משיכת השיחות כבויה (דורון מדביק ב-Render, 2.12.2026)
+VOICENTER_BACKFILL_FLOOR = os.environ.get("VOICENTER_BACKFILL_FLOOR", "2019-01-01")  # עד לאן אחורה טוענים היסטוריה
 GLASSIX_ALERT_TOKEN = os.environ.get("GLASSIX_ALERT_TOKEN", "")  # בקרת גלסיקס → "דוח נשלח למייל" לפס האדום של דורון בלבד (16.11.2026). ריק = נקודת הקצה כבויה
 if not HEALTH_SHARE_TOKEN and OWL_CART_SECRET:
     # אין צורך במשתנה סביבה נוסף: הטוקן נגזר מ-OWL_CART_SECRET בגזירה חד-כיוונית
@@ -97,7 +100,7 @@ app = FastAPI(title="Divani BI", docs_url=None, redoc_url=None, openapi_url=None
 _state = {"last_sync": None, "last_rc": None, "last_manual": 0.0, "minmax": None,
           "minmax_at": 0.0, "pending": [], "pending_at": None, "slip_halt": None,
           "last_web": None, "last_prices": None, "last_pulse": None,
-          "last_weborders": None}
+          "last_weborders": None, "last_calls": None}
 
 
 # ---------- auth ----------
@@ -2551,6 +2554,113 @@ def sync_window(kind: str, d_from: dt.date, d_to: dt.date, skip_if_empty: bool =
     _state["minmax"] = None  # bust cache
 
 
+
+# ---------- שיחות טלפון מווייסנטר → bi_calls (דורון, 2.12.2026) ----------
+# דורון 11:00: "חיבור של הינשוף למרכזייה — דשבורד שייתן חיווי כמה שיחות נכנסות ויוצאות
+# מכל סניף ולכל שלוחה." המשיכה: voicenter.py (תרגום), כאן הכתיבה והתזמון.
+# שלושה מסלולים, כולם כבויים כל עוד VOICENTER_API_CODE ריק:
+#   · כל סבב (15 דקות): החלון של 3 השעות האחרונות — רשומה מופיעה אצלם "כמה דקות" אחרי
+#     השיחה, והחפיפה לא מזיקה כי call_id הוא המפתח (upsert).
+#   · לילי: 3 ימים אחורה, ליתר ביטחון.
+#   · היסטוריה (thread נפרד בעלייה): יום-יום אחורה מהיום הראשון שכבר אצלנו עד
+#     VOICENTER_BACKFILL_FLOOR או 90 ימים ריקים ברצף; הסמן calls_backfill נשמר במסד
+#     (bi_job_mark) כך שהפעלה מחדש של Render ממשיכה מאותו יום. כלל "היסטוריה מלאה תמיד".
+# רמת בקשות: voicenter.py שומר רווח של 2.2 שניות — 27 בדקה מתוך 30 מותרות.
+CALLS_LIVE_HOURS = 3
+CALLS_NIGHT_DAYS = 3
+CALLS_EMPTY_STOP = 90           # כל כך הרבה ימים ריקים ברצף = הגענו לפני תחילת החשבון
+_calls_state = {"backfill": None, "backfill_err": None, "last_err": None}
+
+
+def sync_calls_window(kind: str, t_from: dt.datetime, t_to: dt.datetime) -> int:
+    """מושך חלון (UTC) מווייסנטר וכותב ל-bi_calls. מחזיר כמה שורות נכתבו."""
+    if not VOICENTER_API_CODE:
+        return 0
+    cdrs = vc.fetch_range(VOICENTER_API_CODE, t_from, t_to,
+                          log=lambda m: print(m, flush=True))
+    rows, seen = [], set()
+    for c in cdrs:
+        r = vc.to_row(c, IL)
+        if r and r["call_id"] not in seen:
+            seen.add(r["call_id"])
+            rows.append(r)
+    for i in range(0, len(rows), 500):
+        sb_upsert("bi_calls?on_conflict=call_id", rows[i:i + 500])
+    try:
+        sb_insert("bi_sync_log", {"kind": "calls-" + kind,
+                                  "d_from": t_from.astimezone(IL).date().isoformat(),
+                                  "d_to": t_to.astimezone(IL).date().isoformat(),
+                                  "rows": len(rows)})
+    except Exception as e:
+        print("calls sync-log failed:", repr(e)[:200], flush=True)
+    return len(rows)
+
+
+def sync_calls(nightly: bool = False):
+    if not VOICENTER_API_CODE:
+        return
+    now = dt.datetime.now(dt.timezone.utc)
+    back = dt.timedelta(days=CALLS_NIGHT_DAYS) if nightly else dt.timedelta(hours=CALLS_LIVE_HOURS)
+    try:
+        n = sync_calls_window("nightly" if nightly else "auto", now - back, now + dt.timedelta(minutes=5))
+        _state["last_calls"] = now.astimezone(IL).strftime("%d.%m.%Y %H:%M")
+        _calls_state["last_err"] = None
+        if n:
+            print("calls: %d row(s) in the last %s" % (n, "3 days" if nightly else "3 hours"), flush=True)
+    except vc.VoicenterError as e:
+        # 2 = קוד לא תקין · 4 = הכתובת של השרת לא מאושרת אצלם · 1 = יותר מדי בקשות
+        _calls_state["last_err"] = "%s (%s)" % (e.desc, e.number)
+        print("calls: voicenter refused:", e, flush=True)
+        raise
+
+
+def _calls_backfill():
+    """היסטוריה: יום-יום אחורה. רץ ב-thread משלו, לא בתוך סבב ה-15 דקות, כי שנה = ~15 דקות
+    של בקשות ואסור שזה יעכב את פריוריטי. נעצר לבד; הפעלה מחדש ממשיכה מהסמן."""
+    if not VOICENTER_API_CODE:
+        return
+    time.sleep(90)                                   # לתת לשרת לעלות ולסבב הראשון לעבור
+    try:
+        floor = dt.date.fromisoformat(VOICENTER_BACKFILL_FLOOR)
+    except Exception:
+        floor = dt.date(2019, 1, 1)
+    day = _job_last("calls_backfill")
+    if day is None:
+        try:
+            st = sb_rpc("bi_calls_status", {}) or {}
+            day = dt.date.fromisoformat(st["first_day"]) if st.get("first_day") else dt.datetime.now(IL).date()
+        except Exception:
+            day = dt.datetime.now(IL).date()
+    if day <= floor:
+        _calls_state["backfill"] = "done"
+        return
+    empty = 0
+    while day > floor and empty < CALLS_EMPTY_STOP:
+        day = day - dt.timedelta(days=1)
+        t0 = dt.datetime.combine(day, dt.time.min, tzinfo=IL)
+        t1 = t0 + dt.timedelta(days=1)
+        try:
+            n = sync_calls_window("backfill", t0, t1)
+        except vc.VoicenterError as e:
+            _calls_state["backfill_err"] = "%s (%s)" % (e.desc, e.number)
+            print("calls backfill stopped at %s: %s" % (day, e), flush=True)
+            if str(e.number) == "1":                 # מגבלת קצב — לחכות דקה ולנסות שוב את אותו יום
+                time.sleep(65)
+                day = day + dt.timedelta(days=1)
+                continue
+            return                                   # קוד/כתובת — אין טעם להמשיך
+        except Exception as e:
+            _calls_state["backfill_err"] = repr(e)[:200]
+            print("calls backfill error at %s: %s" % (day, repr(e)[:200]), flush=True)
+            time.sleep(30)
+            day = day + dt.timedelta(days=1)
+            continue
+        empty = empty + 1 if n == 0 else 0
+        _job_mark("calls_backfill", day)
+        _calls_state["backfill"] = day.isoformat()
+    _calls_state["backfill"] = "done"
+    print("calls backfill finished at %s (empty streak %d)" % (day, empty), flush=True)
+
 # ---------- deep rotation: older windows, one slice a night ----------
 # The nightly window is the last 120 days. An order cancelled MORE than four months
 # after it was written (Priority allows it) would otherwise never be re-read, and
@@ -3836,6 +3946,10 @@ def _refresher():
                 sync_stock()                   # מלאי חי → bi_stock (ינשוף גיבור, 2.11.2026)
             except Exception as e:
                 print("stock auto-sync failed:", repr(e)[:300], flush=True)
+            try:
+                sync_calls()                   # שיחות טלפון מווייסנטר → bi_calls (2.12.2026); כבוי בלי קוד
+            except Exception as e:
+                print("calls auto-sync failed:", repr(e)[:300], flush=True)
             if (now.hour > 7 or (now.hour == 7 and now.minute >= 30)) and _due(last_ops, "ops_morning", today):
                 try:
                     ops_morning_alert(today)   # רשימת הבוקר: הזמנות חסרות דחופות + מוצרים שנגמרים
@@ -3884,6 +3998,10 @@ def _refresher():
                     sync_delivery_window(120, by_status=False)   # כל האוכלוסייה הפתוחה
                 except Exception as e:
                     print("delivery nightly-sync failed:", repr(e)[:300], flush=True)
+                try:
+                    sync_calls(nightly=True)       # שיחות: 3 ימים אחורה
+                except Exception as e:
+                    print("calls nightly-sync failed:", repr(e)[:300], flush=True)
                 try:
                     sb_rpc("bi_refresh_firsts", {})  # first-purchase table
                 except Exception as e:
@@ -3956,6 +4074,8 @@ if not DASH_PASS_IDO:
 if _configured() and os.environ.get("DISABLE_REFRESH") != "1":
     threading.Thread(target=_refresher, daemon=True).start()
     threading.Thread(target=classify_feedback_legacy, daemon=True).start()   # חד-פעמי, סמן fb_legacy
+    if VOICENTER_API_CODE:
+        threading.Thread(target=_calls_backfill, daemon=True).start()        # היסטוריית שיחות, יום-יום אחורה
 
 
 # ---------- routes ----------
@@ -6769,6 +6889,41 @@ def api_ops_sync(request: Request):
         return JSONResponse({"ok": True, "rows": n, "at": _ops_cache.get("stock_at")})
     except Exception as e:
         return JSONResponse({"error": repr(e)[:300]}, status_code=500)
+
+
+@app.get("/api/calls/status")
+def api_calls_status(request: Request):
+    """מצב משיכת השיחות מווייסנטר — לבעלים בלבד. משמש לבדיקה אחרי הקוד הראשון ולמוקאפ:
+    כמה שיחות, מאיזה יום, אילו שלוחות קיימות ומי יושב עליהן (representative/department)."""
+    if not _is_admin(request):
+        return JSONResponse({"error": "auth"}, status_code=403)
+    out = {"enabled": bool(VOICENTER_API_CODE), "last_calls": _state["last_calls"],
+           "last_err": _calls_state["last_err"], "backfill": _calls_state["backfill"],
+           "backfill_err": _calls_state["backfill_err"]}
+    try:
+        out["db"] = sb_rpc("bi_calls_status", {})
+    except Exception as e:
+        out["db_err"] = repr(e)[:200]
+    return JSONResponse(out)
+
+
+@app.post("/api/calls/pull")
+def api_calls_pull(request: Request, hours: int = 24):
+    """משיכה ידנית של השעות האחרונות (ברירת מחדל 24, עד 168) — לבדיקה הראשונה אחרי הקוד."""
+    if not _is_admin(request):
+        return JSONResponse({"error": "auth"}, status_code=403)
+    if not VOICENTER_API_CODE:
+        return JSONResponse({"ok": False, "reason": "אין קוד גישה (VOICENTER_API_CODE)"}, status_code=404)
+    hours = max(1, min(int(hours or 24), 168))
+    now = dt.datetime.now(dt.timezone.utc)
+    try:
+        n = sync_calls_window("manual", now - dt.timedelta(hours=hours), now + dt.timedelta(minutes=5))
+        _state["last_calls"] = now.astimezone(IL).strftime("%d.%m.%Y %H:%M")
+        return JSONResponse({"ok": True, "rows": n, "hours": hours})
+    except vc.VoicenterError as e:
+        return JSONResponse({"ok": False, "reason": "%s (%s)" % (e.desc, e.number)}, status_code=502)
+    except Exception as e:
+        return JSONResponse({"ok": False, "reason": repr(e)[:200]}, status_code=502)
 
 
 @app.post("/api/refresh")
