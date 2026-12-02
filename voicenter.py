@@ -69,7 +69,10 @@ def fetch_once(code: str, t_from: dt.datetime, t_to: dt.datetime, http=None) -> 
     _throttle()
     if http is None:
         req = urllib.request.Request(CDR_URL, data=body, method="POST",
-                                     headers={"Content-Type": "application/json", "Accept": "application/json"})
+                                     headers={"Content-Type": "application/json", "Accept": "application/json",
+                                              # קלאודפלייר שלפני ה-API מחזיר 403 ריק ל-User-Agent של urllib
+                                              # (נבדק 2.12.2026: curl עבר, urllib נחסם). שם ברור במקום.
+                                              "User-Agent": "divani-owl/1.0"})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 raw = r.read()
@@ -202,4 +205,8 @@ def to_row(cdr: dict, il_tz) -> dict | None:
         "price_agorot": _n(cdr.get("Price")),
         "record_url": cdr.get("RecordURL") or None,
         "country": cdr.get("TargetPrefixName") or None,
+        # שרשרת: שיחה אחת של לקוח = כמה רשומות (כניסה ל-IVR → "מעגל מכירות" → תור הסניף).
+        # נבדק 2.12.2026 על 72 שעות: 358 רשומות תור מצביעות על תור קודם שפג (TIMEOUT).
+        "orig_id": ((cdr.get("CustomData") or {}).get("OriginalIvrUniqueID") or None)
+                   if isinstance(cdr.get("CustomData"), dict) else None,
     }

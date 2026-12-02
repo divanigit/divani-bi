@@ -2576,6 +2576,7 @@ def sync_calls_window(kind: str, t_from: dt.datetime, t_to: dt.datetime) -> int:
     """מושך חלון (UTC) מווייסנטר וכותב ל-bi_calls. מחזיר כמה שורות נכתבו."""
     if not VOICENTER_API_CODE:
         return 0
+    t0 = time.time()
     cdrs = vc.fetch_range(VOICENTER_API_CODE, t_from, t_to,
                           log=lambda m: print(m, flush=True))
     rows, seen = [], set()
@@ -2590,7 +2591,7 @@ def sync_calls_window(kind: str, t_from: dt.datetime, t_to: dt.datetime) -> int:
         sb_insert("bi_sync_log", {"kind": "calls-" + kind,
                                   "d_from": t_from.astimezone(IL).date().isoformat(),
                                   "d_to": t_to.astimezone(IL).date().isoformat(),
-                                  "rows": len(rows)})
+                                  "orders": 0, "lines": len(rows), "took_ms": int((time.time() - t0) * 1000)})
     except Exception as e:
         print("calls sync-log failed:", repr(e)[:200], flush=True)
     return len(rows)
@@ -2634,7 +2635,7 @@ def _calls_backfill():
     if day <= floor:
         _calls_state["backfill"] = "done"
         return
-    empty = 0
+    empty, fails = 0, 0
     while day > floor and empty < CALLS_EMPTY_STOP:
         day = day - dt.timedelta(days=1)
         t0 = dt.datetime.combine(day, dt.time.min, tzinfo=IL)
@@ -2650,11 +2651,18 @@ def _calls_backfill():
                 continue
             return                                   # קוד/כתובת — אין טעם להמשיך
         except Exception as e:
+            # מסד/רשת. חמישה כשלונות ברצף = משהו שבור (למשל הטבלה לא נוצרה) — עוצרים,
+            # ולא ממשיכים לבקש מווייסנטר כל חצי דקה. הפעלה מחדש של השרת מנסה שוב.
+            fails += 1
             _calls_state["backfill_err"] = repr(e)[:200]
-            print("calls backfill error at %s: %s" % (day, repr(e)[:200]), flush=True)
+            print("calls backfill error at %s (%d): %s" % (day, fails, repr(e)[:200]), flush=True)
+            if fails >= 5:
+                print("calls backfill stopped after %d consecutive errors" % fails, flush=True)
+                return
             time.sleep(30)
             day = day + dt.timedelta(days=1)
             continue
+        fails = 0
         empty = empty + 1 if n == 0 else 0
         _job_mark("calls_backfill", day)
         _calls_state["backfill"] = day.isoformat()
