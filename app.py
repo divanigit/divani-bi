@@ -2644,12 +2644,13 @@ def _calls_backfill():
             n = sync_calls_window("backfill", t0, t1)
         except vc.VoicenterError as e:
             _calls_state["backfill_err"] = "%s (%s)" % (e.desc, e.number)
-            print("calls backfill stopped at %s: %s" % (day, e), flush=True)
-            if str(e.number) == "1":                 # מגבלת קצב — לחכות דקה ולנסות שוב את אותו יום
-                time.sleep(65)
-                day = day + dt.timedelta(days=1)
-                continue
-            return                                   # קוד/כתובת — אין טעם להמשיך
+            print("calls backfill paused at %s: %s" % (day, e), flush=True)
+            # 1 = מגבלת קצב: דקה. 4 = הכתובת של השרת לא מאושרת (קרה 2.12.2026 12:48: רנדר יצא
+            # מ-74.220.51.210 וווייסנטר הכירו רק את .131) או 2 = קוד לא תקין: ווייסנטר מתקנים
+            # מהצד שלהם, ולכן מחכים חצי שעה ומנסים שוב את אותו יום במקום למות עד הפעלה מחדש.
+            time.sleep(65 if str(e.number) == "1" else 1800)
+            day = day + dt.timedelta(days=1)
+            continue
         except Exception as e:
             # מסד/רשת. חמישה כשלונות ברצף = משהו שבור (למשל הטבלה לא נוצרה) — עוצרים,
             # ולא ממשיכים לבקש מווייסנטר כל חצי דקה. הפעלה מחדש של השרת מנסה שוב.
