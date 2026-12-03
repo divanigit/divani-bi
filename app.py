@@ -336,10 +336,13 @@ def _can_reports(request: Request) -> bool:
 
 
 def _can_calls(request: Request) -> bool:
-    """המסך "וואטסאפ וטלפון לפי סניף" (/calls): הבעלים בלבד בינתיים. מי עוד רואה אותו — שאלה 16
-    (3.12.2026), עוד לא נענתה. כל הרחבה נעשית כאן, במקום אחד: הדף, ה-API, שורת התפריט והגוש
-    בלוח הראשי נשענים כולם על הפונקציה הזו."""
-    return _is_admin(request)
+    """המסך "וואטסאפ וטלפון לפי סניף" (/calls): דורון, חיים, רום, דב ושרון — בדיוק הרשימה שניתנה בתשובה
+    לשאלה 16 (3.12.2026 14:30: "אני חיים רום דב שרון"). לא איתמר, לא רחל, לא הסיסמה המשותפת, לא עידו,
+    לא היועצים, לא קרן ולא דיגיטאץ'. כשדורון רואה את הינשוף כמו מישהו אחר (העין) — לפי אותו אדם.
+    כל שינוי נעשה כאן, במקום אחד: הדף, ה-API, שורת התפריט והגוש בלוח הראשי נשענים כולם על הפונקציה הזו."""
+    if _is_ask2(request) or _is_rom(request) or _is_dov(request) or _is_sharon(request):
+        return True
+    return _is_doron(request) and not request.cookies.get(PREVIEW_COOKIE, "")
 
 
 def _is_noprofit(request: Request) -> bool:
@@ -7030,7 +7033,7 @@ def calls_page(request: Request):
     except Exception:
         return HTMLResponse("<div dir='rtl' style='font-family:sans-serif;padding:40px'>המסך לא נמצא.</div>",
                             status_code=404)
-    if not _is_doron(request):
+    if not (_is_doron(request) and not request.cookies.get(PREVIEW_COOKIE, "")):   # גם לא כשדורון רואה כמו רום, דב או שרון
         html = _OWNER_BLOCK.sub("", html)
     html = html.replace("</head>", _owl_menu(request) + chr(10) + "</head>", 1)
     return HTMLResponse(html, headers={"Cache-Control": "no-cache, must-revalidate"})
