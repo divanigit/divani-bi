@@ -1748,13 +1748,15 @@ def _role_calls(request: Request) -> str:
     return "<script>window.OWL_ROLE=window.OWL_ROLE||{};window.OWL_ROLE.calls=true;</script>"
 
 
-def _owl_menu(request: Request) -> str:
+def _owl_menu(request: Request, rom: bool = False) -> str:
     """תפריט הינשוף (ההמבורגר) למסכים שאין להם תפריט משלהם — לקוחות, חיפוש הזמנות, דוחות,
     קלריטי וינשוף גיבור (דורון, 22.11.2026: "אין את ההמבורגר של התפריט בראש העמוד. זה צריך להיות
     בכל מקום שהוא בממשק של הינשוף"). רשימת התפריט אינה עותק נוסף: היא נקראת מ-conversion.html,
     אותו מקור ש-QA משווה ללוח הראשי. שורות הרווח נחתכות בשרת למי שאינו רואה רווח, בדיוק כמו שם.
     שכבות עם מסך אחד או ניווט משלהן (קרן, היועצים, רום, דיגיטאץ') נשארות בלי תפריט, כמו עד היום."""
-    if _is_keren(request) or _is_yoatz(request) or _is_rom(request) or _is_digi(request):
+    # rom=True: במסך "וואטסאפ וטלפון לפי סניף" גם רום מקבל את כפתור התפריט (הבקשה, 3.12.2026: "תוודא שיהיה לו").
+    # בשאר המסכים שלו אין שינוי.
+    if _is_keren(request) or _is_yoatz(request) or (_is_rom(request) and not rom) or _is_digi(request):
         return ""
     try:
         with open(os.path.join(HERE, "conversion.html"), encoding="utf-8") as f:
@@ -7035,7 +7037,7 @@ def calls_page(request: Request):
                             status_code=404)
     if not (_is_doron(request) and not request.cookies.get(PREVIEW_COOKIE, "")):   # גם לא כשדורון רואה כמו רום, דב או שרון
         html = _OWNER_BLOCK.sub("", html)
-    html = html.replace("</head>", _owl_menu(request) + chr(10) + "</head>", 1)
+    html = html.replace("</head>", _owl_menu(request, rom=True) + chr(10) + "</head>", 1)
     return HTMLResponse(html, headers={"Cache-Control": "no-cache, must-revalidate"})
 
 
