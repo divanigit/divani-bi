@@ -1126,6 +1126,9 @@
       prt(hide);
     });
   }
+  var shb=document.getElementById('sharebtn'); if(shb)shb.addEventListener('click',function(){if(window.owlShare)window.owlShare.open();});
+  var shc=document.getElementById('sharecls'); if(shc)shc.addEventListener('click',function(){if(window.owlShare)window.owlShare.close();});
+  var shs=document.getElementById('sharesave'); if(shs)shs.addEventListener('click',function(){if(window.owlShare)window.owlShare.save();});
   var pb=document.getElementById('pdfbtn');
   if(pb)pb.addEventListener('click',pdf);
   window.owlXlsx=function(){run(document.getElementById('xlsbtn'));};

@@ -24,6 +24,7 @@ Env (set in Render, never committed):
 """
 import base64
 import datetime as dt
+import gzip
 import hashlib
 import hmac
 import json
@@ -43,6 +44,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
 
 import regions
 import voicenter as vc   # מרכזיית ווייסנטר → bi_calls (דורון, 2.12.2026)
+import calls_board as cb  # המסך /calls: וואטסאפ וטלפון לפי סניף (דורון, 3.12.2026)
 import site_cost
 import xlsx
 
@@ -331,6 +333,13 @@ def _can_reports(request: Request) -> bool:
     """ממשק הדוחות: בעלים, ורום (דורון, 4.11.2026 ערב: "תפתח את זה גם לרום"). רום רואה
     ממילא את פרטי הלקוח בחיפוש ההזמנות, ודוח הקבלות הוא אותם לקוחות."""
     return _is_admin(request) or _is_rom(request)
+
+
+def _can_calls(request: Request) -> bool:
+    """המסך "וואטסאפ וטלפון לפי סניף" (/calls): הבעלים בלבד בינתיים. מי עוד רואה אותו — שאלה 16
+    (3.12.2026), עוד לא נענתה. כל הרחבה נעשית כאן, במקום אחד: הדף, ה-API, שורת התפריט והגוש
+    בלוח הראשי נשענים כולם על הפונקציה הזו."""
+    return _is_admin(request)
 
 
 def _is_noprofit(request: Request) -> bool:
@@ -1688,6 +1697,7 @@ _OWL_MENU_JS = r"""
       if (last === 'profit' && role.noprofit) return;
       if (last === 'ops' && !role.ops) return;
       if (last === 'rep' && !role.reports) return;
+      if (last === 'calls' && !role.calls) return;
       if (it[0] === 'g') { pend = it[1]; return; }
       if (pend) { h += '<div class="owlg">' + pend + '</div>'; pend = null; }
       var href = it[0] === 'a' ? it[1] : '/?v=' + it[1];
@@ -1727,6 +1737,14 @@ def _role_reports(request: Request) -> str:
     return "<script>window.OWL_ROLE=window.OWL_ROLE||{};window.OWL_ROLE.reports=true;</script>"
 
 
+def _role_calls(request: Request) -> str:
+    """שורת "וואטסאפ וטלפון לפי סניף" בתפריט של יחס ההמרה ושל תמהיל התנועה: רק למי שרשאי לפתוח את
+    המסך (_can_calls). התפקיד מוזרק מהשרת, כמו reports."""
+    if not _can_calls(request):
+        return ""
+    return "<script>window.OWL_ROLE=window.OWL_ROLE||{};window.OWL_ROLE.calls=true;</script>"
+
+
 def _owl_menu(request: Request) -> str:
     """תפריט הינשוף (ההמבורגר) למסכים שאין להם תפריט משלהם — לקוחות, חיפוש הזמנות, דוחות,
     קלריטי וינשוף גיבור (דורון, 22.11.2026: "אין את ההמבורגר של התפריט בראש העמוד. זה צריך להיות
@@ -1746,9 +1764,10 @@ def _owl_menu(request: Request) -> str:
     np = _is_noprofit(request)
     if np:
         nav = re.sub(r"/\*NOPROFIT\*/.*?/\*ENDNOPROFIT\*/", "", nav, flags=re.S)
-    role = '{"noprofit":%s,"ops":%s,"reports":%s}' % ("true" if np else "false",
-                                                    "true" if _can_ops(request) else "false",
-                                                    "true" if _can_reports(request) else "false")
+    role = '{"noprofit":%s,"ops":%s,"reports":%s,"calls":%s}' % ("true" if np else "false",
+                                                               "true" if _can_ops(request) else "false",
+                                                               "true" if _can_reports(request) else "false",
+                                                               "true" if _can_calls(request) else "false")
     return (_OWL_MENU_CSS + "<script>" + nav + "\nwindow.OWL_MENU_ROLE=" + role + ";" + _OWL_MENU_JS + "</script>")
 
 
@@ -4218,7 +4237,8 @@ def agent_report(request: Request):
 _DORON_BLOCK = re.compile(r"<!--DORON-->.*?<!--/DORON-->", re.S)
 _OPS_BLOCK = re.compile(r"<!--OPS-->.*?<!--/OPS-->", re.S)
 _ORDERS_BLOCK = re.compile(r"<!--ORDERS-->.*?<!--/ORDERS-->", re.S)   # כפתור "חיפוש הזמנה": בעלים ורום
-_REPORTS_BLOCK = re.compile(r"<!--REPORTS-->.*?<!--/REPORTS-->", re.S)   # "דוחות להורדה" בתפריט ההמבורגר: בעלים ורום (4.11.2026)
+_REPORTS_BLOCK = re.compile(r"<!--REPORTS-->.*?<!--/REPORTS-->", re.S)
+_CALLS_BLOCK = re.compile(r"<!--CALLS-->.*?<!--/CALLS-->", re.S)   # "וואטסאפ וטלפון לפי סניף" בתפריט: מי שרשאי למסך (3.12.2026)   # "דוחות להורדה" בתפריט ההמבורגר: בעלים ורום (4.11.2026)
 _OWNER_BLOCK = re.compile(r"<!--OWNER-->.*?<!--/OWNER-->"
                           r"|/\*OWNER\*/.*?/\*ENDOWNER\*/", re.S)
 
@@ -4247,7 +4267,7 @@ def conversion(request: Request):
         "true" if _is_noprofit(request) else "false",
         "true" if _is_admin(request) else "false",
         "true" if _can_ops(request) else "false")
-    html = html.replace("</head>", role + _role_reports(request) + _owner_keren(request) + _ops_switch(request) + chr(10) + "</head>", 1)
+    html = html.replace("</head>", role + _role_reports(request) + _role_calls(request) + _owner_keren(request) + _ops_switch(request) + chr(10) + "</head>", 1)
     return HTMLResponse(html, headers={"Cache-Control": "no-cache, must-revalidate"})
 
 
@@ -4285,7 +4305,7 @@ def traffic(request: Request):
         "true" if _is_noprofit(request) else "false",
         "true" if _is_admin(request) else "false",
         "true" if _can_ops(request) else "false")
-        html = html.replace("</head>", role + _role_reports(request) + _owner_keren(request) + _ops_switch(request) + "\n</head>", 1)
+        html = html.replace("</head>", role + _role_reports(request) + _role_calls(request) + _owner_keren(request) + _ops_switch(request) + "\n</head>", 1)
         # בלי הכותרת הזו הדפדפן מחזיק את העמוד וממשיך להציג גרסה ישנה.
         # דורון דיווח על באנר שכבר נמחק מהקוד — זו היתה הסיבה.
         return HTMLResponse(html, headers={"Cache-Control": "no-cache, must-revalidate"})
@@ -4410,6 +4430,8 @@ def index(request: Request):
         html = _REPORTS_BLOCK.sub("", html)    # "דוחות להורדה" — בעלים ורום
     if not _can_ops(request):
         html = _OPS_BLOCK.sub("", html)        # "ינשוף גיבור" — בעלים ודב
+    if not _can_calls(request):
+        html = _CALLS_BLOCK.sub("", html)      # "וואטסאפ וטלפון לפי סניף" — בעלים בלבד בינתיים
     if np:
         html = _NOPROFIT_BLOCK.sub("", html)
     if _is_keren(request):
@@ -6915,6 +6937,120 @@ def api_ops_sync(request: Request):
         return JSONResponse({"ok": True, "rows": n, "at": _ops_cache.get("stock_at")})
     except Exception as e:
         return JSONResponse({"error": repr(e)[:300]}, status_code=500)
+
+
+# ---------- /calls: וואטסאפ וטלפון לפי סניף (דורון, 3.12.2026) ----------
+# הנתונים נבנים בשרת מ-bi_calls ומ-bi_glassix_sales (calls_board.build) ונשמרים בזיכרון 5 דקות.
+# כשהעותק ישן המסך מקבל אותו מיד והבנייה רצה ברקע, כך שאף אחד לא מחכה לה חוץ מהראשון אחרי הפעלה.
+_calls_board = {"body": None, "gz": None, "at": 0.0, "err": None, "hours": None, "hours_at": 0.0}
+_calls_board_lock = threading.Lock()
+CALLS_BOARD_TTL = 300
+CALLS_HOURS_TTL = 3600
+
+
+def _calls_hours():
+    """שעות הסניפים נקראות מהאתר (דורון, 3.12.2026: לא לקבע בקוד), פעם בשעה לכל היותר. קריאה
+    שנכשלה לא ממציאה שעות: נשארים עם הקריאה האחרונה שהצליחה (שמורה ב-bi_site_hours, כדי שתשרוד
+    הפעלה מחדש), והתאריך שלה הוא זה שמוצג במסך."""
+    c, now = _calls_board, time.time()
+    if c["hours"] and now - c["hours_at"] < CALLS_HOURS_TTL:
+        return c["hours"]
+    try:
+        h = cb.site_hours(IL)
+        c["hours"], c["hours_at"] = h, now
+        try:
+            sb_upsert("bi_site_hours?on_conflict=id",
+                      [{"id": 1, "data": h, "checked_at": dt.datetime.now(dt.timezone.utc).isoformat()}])
+        except Exception as e:
+            print("site-hours save failed:", repr(e)[:200], flush=True)
+        return h
+    except Exception as e:
+        print("site-hours read failed:", repr(e)[:200], flush=True)
+    if not c["hours"]:
+        try:
+            r = sb_select("bi_site_hours?select=data&id=eq.1")
+            if r:
+                c["hours"] = r[0]["data"]
+        except Exception as e:
+            print("site-hours load failed:", repr(e)[:200], flush=True)
+    if c["hours"]:
+        c["hours_at"] = now            # האתר לא נקרא: מנסים שוב בעוד שעה, לא בכל בנייה
+    return c["hours"]
+
+
+def _calls_board_fill():
+    try:
+        today = dt.datetime.now(IL).date()
+        d0 = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1)   # מהראשון של החודש הקודם: כל מה שבורר התקופה מציע
+        shift = _calls_hours()
+        if not shift:
+            raise RuntimeError("שעות הסניפים לא נקראו מהאתר ואין קריאה שמורה")
+        src = sb_rpc("bi_calls_board_src", {"p_from": d0.isoformat()}) or {}
+        data = cb.build(src, shift, IL, d0, today)
+        body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        _calls_board.update(body=body, gz=gzip.compress(body, 6), at=time.time(), err=None)
+    except Exception as e:
+        _calls_board["err"] = repr(e)[:300]
+        print("calls-board build failed:", repr(e)[:300], flush=True)
+        if not _calls_board["body"]:
+            raise
+
+
+def _calls_board_get(force=False):
+    c = _calls_board
+    if c["body"] and not force:
+        if time.time() - c["at"] < CALLS_BOARD_TTL:
+            return c
+        if _calls_board_lock.acquire(blocking=False):      # ישן: מחזירים מה שיש, ובונים ברקע
+            def _bg():
+                try:
+                    _calls_board_fill()
+                except Exception:
+                    pass
+                finally:
+                    _calls_board_lock.release()
+            threading.Thread(target=_bg, daemon=True).start()
+        return c
+    with _calls_board_lock:
+        if force or not c["body"] or time.time() - c["at"] >= CALLS_BOARD_TTL:
+            _calls_board_fill()
+    return c
+
+
+@app.get("/calls")
+def calls_page(request: Request):
+    """וואטסאפ וטלפון לפי סניף — מי שרשאי לפי _can_calls. ההסברים על שיטת הספירה: לדורון בלבד."""
+    if not _logged_in(request):
+        return RedirectResponse("/login", status_code=303)
+    if not _can_calls(request):
+        return RedirectResponse("/", status_code=303)
+    try:
+        with open(os.path.join(HERE, "calls.html"), encoding="utf-8") as f:
+            html = f.read()
+    except Exception:
+        return HTMLResponse("<div dir='rtl' style='font-family:sans-serif;padding:40px'>המסך לא נמצא.</div>",
+                            status_code=404)
+    if not _is_doron(request):
+        html = _OWNER_BLOCK.sub("", html)
+    html = html.replace("</head>", _owl_menu(request) + chr(10) + "</head>", 1)
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache, must-revalidate"})
+
+
+@app.get("/api/calls/board")
+def api_calls_board(request: Request, fresh: int = 0):
+    if not _logged_in(request):
+        return JSONResponse({"error": "auth"}, status_code=401)
+    if not _can_calls(request):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    try:
+        c = _calls_board_get(force=bool(fresh) and _is_doron(request))
+    except Exception as e:
+        return JSONResponse({"error": "build", "detail": repr(e)[:200]}, status_code=503)
+    hdr = {"Cache-Control": "no-store", "Vary": "Accept-Encoding"}
+    if "gzip" in (request.headers.get("accept-encoding") or "").lower():
+        hdr["Content-Encoding"] = "gzip"
+        return Response(content=c["gz"], media_type="application/json", headers=hdr)
+    return Response(content=c["body"], media_type="application/json", headers=hdr)
 
 
 @app.get("/api/calls/status")

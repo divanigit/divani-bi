@@ -451,6 +451,7 @@ window.OWL_NAV = [
   ['g', 'ניתוח'],
   ['a', '/agent-report', 'ניתוח ביצועי נציגים וסניפים'],
   ['a', '/conversion',   'יחס המרה'],
+  ['a', '/calls',        'וואטסאפ וטלפון לפי סניף', 'calls'],
 /*NOPROFIT*/  ['g', 'מערכת ניטור ואנליטיקת פרסום', 'profit'],
   ['a', '/traffic',      'תמהיל מקורות התנועה', 'profit'],
   ['a', '/site',         'בריאות האתר', 'profit'],
@@ -470,6 +471,7 @@ window.owlBuildNav = function(asNoProfit){
     if (it[it.length - 1] === 'profit' && np) return;
     if (it[it.length - 1] === 'ops' && !((window.OWL_ROLE || {}).ops)) return;
     if (it[it.length - 1] === 'rep' && !((window.OWL_ROLE || {}).reports)) return;
+    if (it[it.length - 1] === 'calls' && !((window.OWL_ROLE || {}).calls)) return;
     if (it[0] === 'g') { pend = it[1]; return; }
     if (pend) { h += '<div class="owlg">' + pend + '</div>'; pend = null; }
     var href = it[0] === 'a' ? it[1] : '/?v=' + it[1];
@@ -1539,6 +1541,9 @@ loadHyg();
       prt(hide);
     });
   }
+  var shb=document.getElementById('sharebtn'); if(shb)shb.addEventListener('click',function(){if(window.owlShare)window.owlShare.open();});
+  var shc=document.getElementById('sharecls'); if(shc)shc.addEventListener('click',function(){if(window.owlShare)window.owlShare.close();});
+  var shs=document.getElementById('sharesave'); if(shs)shs.addEventListener('click',function(){if(window.owlShare)window.owlShare.save();});
   var pb=document.getElementById('pdfbtn');
   if(pb)pb.addEventListener('click',pdf);
   window.owlXlsx=function(){run(document.getElementById('xlsbtn'));};

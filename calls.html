@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>וואטסאפ וטלפון לפי סניף</title>
+<style>
+:root{
+  --bg:#f7f7f5; --card:#ffffff; --fg:#1d1f1c; --muted:#62665f; --line:#e2e3df; --line2:#cfd1cb;
+  --ok:#1f7a4d; --ok2:#6aa888; --ok3:#b5d3c3; --mid:#c08a1e; --bad:#a3322b; --chip:#eceee9; --accent:#2d4f3f; --ph:#33526e; --pht:#e8eef4; --wa:#1f6b47; --wat:#e5f1ea;
+  --font:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  --tx:var(--fg); --tx3:var(--muted); --surface:var(--chip);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#141613; --card:#1c1f1b; --fg:#ebede8; --muted:#a3a79f; --line:#2b2f2a; --line2:#3a3f39;
+  --ok:#6fcf97; --ok2:#4c8f69; --ok3:#2f5a43; --mid:#e3b35a; --bad:#f08a80; --chip:#262a25; --accent:#9fd1b7; --ph:#3a5f80; --pht:#202b36; --wa:#26734e; --wat:#1d2c24; color-scheme:dark } }
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--fg)}
+body{font-family:var(--font);font-size:15px;line-height:1.5;direction:rtl;margin:0 auto;max-width:800px;padding:0 max(14px,env(safe-area-inset-right,0px)) 40px max(14px,env(safe-area-inset-left,0px))}
+h1,h2,h3{font-family:var(--font);font-weight:700;margin:0}
+button,input{font-family:inherit}
+.top{position:sticky;top:0;background:var(--bg);z-index:15;border-bottom:1px solid var(--line);padding:10px 0 8px}
+.trow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.trow h1{font-size:19px;flex:1;min-width:0}
+.trow .owlham{width:44px;height:44px;border-radius:10px;border-color:var(--line2);background:var(--card);color:var(--fg)}
+.x{display:grid;place-items:center;text-decoration:none;width:44px;height:44px;border:1px solid var(--line2);border-radius:10px;background:var(--card);color:var(--fg);font-size:22px;line-height:1;cursor:pointer;flex:none}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.dd{position:relative}
+.ddb{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:10px;background:var(--card);color:var(--fg);font-size:15px;font-weight:700;cursor:pointer}
+.ddb .arr{font-size:11px;color:var(--muted);transition:transform .15s ease-out}
+.ddb[aria-expanded="true"]{border-color:var(--accent)}
+.ddb[aria-expanded="true"] .arr{transform:rotate(180deg)}
+.ddm{position:absolute;top:calc(100% + 4px);inset-inline-start:0;width:250px;max-width:calc(100vw - 28px);background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:6px;z-index:20}
+.it{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:8px;padding:0 10px;border:0;background:transparent;color:var(--fg);font-size:15px;border-radius:8px;text-align:right;cursor:pointer}
+.it:hover,.it:focus-visible{background:var(--chip)}
+.it[aria-checked="true"]{font-weight:700}
+.it[aria-checked="true"]::after{content:"✓";color:var(--ok)}
+.sub{display:grid;gap:8px;padding:6px 10px 10px}
+.sub label{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:8px;font-size:14px}
+.sub input{min-height:44px;border:1px solid var(--line2);border-radius:10px;padding:0 10px;font-size:15px;background:var(--bg);color:var(--fg);width:100%}
+.go{min-height:44px;border:0;border-radius:10px;background:var(--accent);color:var(--bg);font-size:15px;font-weight:700;cursor:pointer}
+.expb{margin-inline-start:auto;min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:10px;background:transparent;color:var(--fg);font-size:14px;cursor:pointer}
+body.exp-on .expb{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.when{font-size:12px;color:var(--muted);margin:8px 0 0}
+.sec{font-size:13px;color:var(--muted);font-weight:700;margin:16px 0 0}
+.all{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:8px 0 0}
+.all .b{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.all .b .k{font-size:14px;font-weight:700;line-height:1.3}
+.all .b .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.3}
+.all .b .v .u{font-size:12px;color:var(--muted);font-weight:400}
+.all .b .s{font-size:13px;color:var(--muted);line-height:1.35}
+.all .b .s b{color:var(--fg);font-variant-numeric:tabular-nums}
+.grid{margin-top:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 10px;min-width:0}
+.card h2{font-size:18px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card h2 small{font-size:12px;color:var(--muted);font-weight:400}
+.blk{padding:10px 0;border-top:1px solid var(--line)}
+.card h2 + .blk{border-top:0;padding-top:6px}
+.card.solo{margin:8px 0 0} .card.solo .blk{border-top:0;padding:0}
+.hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hd .k{font-weight:700}
+.hd .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.hd .u{font-size:12px;color:var(--muted)}
+.sbar{display:flex;height:8px;border-radius:4px;background:var(--chip);overflow:hidden;margin:6px 0 4px}
+.sbar i{display:block;height:100%}
+.g{background:var(--ok)} .g2{background:var(--ok2)} .g3{background:var(--ok3)} .m{background:var(--mid)} .r{background:var(--bad)} .z{background:var(--line2)}
+.br{list-style:none;margin:0;padding:0}
+.br li{padding:0}
+.ln{display:grid;grid-template-columns:10px 1fr auto 40px 10px;gap:8px;align-items:center;width:100%;min-height:44px;padding:0 4px;border:0;background:transparent;color:inherit;font-size:14px;text-align:right;cursor:pointer;border-radius:8px;transition:background .15s ease-out}
+.ln:hover,.ln:focus-visible{background:var(--chip)}
+.ln.sb{padding-inline-start:24px;font-size:13px}
+.ln:disabled{cursor:default;color:var(--muted)}
+.ln:disabled:hover{background:transparent}
+.ln:disabled .chev,.ln:disabled .arr{visibility:hidden}
+.ln .chev{color:var(--muted);font-size:16px}
+.gl{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.ln.gt{grid-template-columns:10px 1fr}
+.ln.lg{grid-template-columns:auto 40px 10px;width:auto;padding-inline-start:8px}
+.gt .arr{font-size:11px;color:var(--muted);margin-inline-start:6px}
+.br .dot{width:10px;height:10px;border-radius:2px}
+.br .c{font-weight:700;font-variant-numeric:tabular-nums}
+.br .p{color:var(--muted);font-size:13px;text-align:left;font-variant-numeric:tabular-nums}
+.none{font-size:13px;color:var(--muted)}
+.more{margin-top:4px;border:1px solid var(--line2);background:transparent;color:var(--fg);border-radius:10px;padding:9px 12px;min-height:44px;width:100%;font-size:14px;cursor:pointer;display:flex;justify-content:center;gap:8px;align-items:center}
+.more .arr{font-size:11px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{padding:7px 4px;text-align:right;border-top:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:500;border-top:0;vertical-align:bottom;line-height:1.3}
+td.n,th.n{text-align:left}
+td.n{white-space:nowrap}
+td.n small{color:var(--muted);font-size:12px}
+.hide{display:none}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;justify-content:center;align-items:flex-end}
+.ov.hide{display:none}
+.pn{background:var(--bg);width:100%;max-width:720px;height:92vh;border-radius:14px 14px 0 0;display:flex;flex-direction:column;overflow:hidden}
+@media (min-width:760px){ .ov{align-items:center} .pn{height:86vh;border-radius:14px} }
+.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+.pt{font-weight:700;font-size:16px;line-height:1.35}
+.ps{font-size:13px;color:var(--muted);line-height:1.4}
+.pb{overflow:auto;padding:10px 14px 24px;-webkit-overflow-scrolling:touch;flex:1}
+.row{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px}
+.row .r1{font-weight:700;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.row .r1 span{font-weight:400;color:var(--muted);font-size:13px}
+.row .r2{font-size:14px;margin-top:2px}
+.row a,.cl a{color:var(--accent);font-weight:700;display:inline-flex;align-items:center;min-height:44px;text-decoration:underline}
+.hist{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;margin-top:2px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:transparent;color:var(--fg);font-size:14px;cursor:pointer}
+.hist .arr{font-size:11px;color:var(--muted)}
+.cl{list-style:none;margin:4px 0 0;padding:0;font-size:13px}
+.cl li{padding:4px 0;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:0 10px;align-items:center}
+.cl li b{font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0;padding:10px 12px;border:1px dashed var(--line2);border-radius:10px}
+.note b{color:var(--fg)}
+.note p{margin:0 0 6px}
+.exp{display:none}
+body.exp-on .exp{display:block}
+.ask{display:flex;gap:8px;margin:14px 0 0}
+.ask input{flex:1;min-height:44px;border:1px solid var(--line2);border-radius:10px;padding:0 12px;font-size:15px;background:var(--card);color:var(--fg);min-width:0}
+.ask button{min-height:44px;border:0;border-radius:10px;background:var(--accent);color:var(--bg);padding:0 16px;font-size:15px;font-weight:700;cursor:pointer}
+#sc{margin-top:10px;max-width:760px}
+.bhd,.rw{display:grid;grid-template-columns:minmax(0,1fr) 84px 6px 78px 78px;column-gap:0}
+.bhd{padding:0 9px 4px;font-size:11px;line-height:1.3;color:var(--muted);align-items:stretch}
+.bhd b{color:var(--fg);font-weight:700}
+.gb{display:block;min-width:0;padding:5px 5px 6px;color:#fff;line-height:1.3;border-radius:8px 8px 0 0}
+.gb .cw{display:flex;align-items:center;gap:5px;font-size:14px;font-weight:700}
+.gb .cd2{display:block;font-size:11px}
+.gb svg{flex:none;width:15px;height:15px}
+.gb.tel{background:var(--ph)} .gb.wa{background:var(--wa)}
+.sh{display:flex;flex-direction:column;justify-content:space-between;min-height:44px;min-width:0;padding:4px 6px;border:0;color:inherit;font:inherit;line-height:1.3;text-align:right;cursor:pointer;transition:box-shadow .15s ease-out}
+.sh.tel{background:var(--pht);border-radius:0 0 8px 8px}
+.sh.w1{background:var(--wat);border-end-start-radius:8px}
+.sh.w2{background:var(--wat);border-end-end-radius:8px}
+.sh.tel:hover,.sh.tel:focus-visible{box-shadow:inset 0 0 0 2px var(--ph)}
+.sh.w1:hover,.sh.w1:focus-visible,.sh.w2:hover,.sh.w2:focus-visible{box-shadow:inset 0 0 0 2px var(--wa)}
+.sh small{display:block;font-size:11px;color:var(--muted)}
+.sh.on small{color:var(--fg);font-weight:700}
+.bx{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 6px;min-width:0}
+.rw{align-items:stretch;width:100%;min-height:60px;padding:6px 8px;border:0;background:transparent;color:inherit;text-align:right;cursor:pointer;border-radius:12px;font-size:14px;transition:background .15s ease-out}
+.rw:hover,.rw:focus-visible{background:var(--chip)}
+.rw .nm{align-self:center;font-weight:700;font-size:15px;line-height:1.25;min-width:0;padding-inline-end:4px}
+.rw .arr{font-size:10px;font-weight:400;color:var(--muted);margin-inline-start:4px;white-space:nowrap}
+.kc{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:3px 6px}
+.kc.tel{grid-column:2;background:var(--pht);border-radius:8px}
+.kc.w1{grid-column:4;background:var(--wat);border-start-start-radius:8px;border-end-start-radius:8px}
+.kc.w2{grid-column:5;background:var(--wat);border-start-end-radius:8px;border-end-end-radius:8px}
+.kc b{display:block;font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.kc small{display:block;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.3}
+.kc.none{font-size:11px;color:var(--muted)}
+.mb{display:block;height:3px;border-radius:2px;background:var(--card);overflow:hidden;margin:2px 0}
+.mb > span{display:block;height:100%}
+.kc.tel .mb > span{background:var(--ph)} .kc.w1 .mb > span,.kc.w2 .mb > span{background:var(--wa)}
+.chi{display:inline-grid;place-items:center;align-self:center;flex:none;width:22px;height:22px;border-radius:6px;color:#fff}
+.chi.tel{background:var(--ph)} .chi.wa{background:var(--wa)}
+.chi svg{width:13px;height:13px}
+@media (min-width:760px){ .bhd,.rw{grid-template-columns:minmax(0,1fr) 150px 10px 150px 150px} .kc,.sh{padding:4px 10px} .gb{padding:6px 10px} }
+.dt{padding:0 12px 12px;border-top:1px solid var(--line)}
+.dt > .blk:first-child{border-top:0}
+.dt .all{margin:0 0 4px}
+@media (min-width:760px){ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px;align-items:start} .card{margin:0} }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="trow">
+    <h1>וואטסאפ וטלפון לפי סניף</h1>
+    <a class="x" href="/" aria-label="סגור וחזרה לינשוף">×</a>
+  </div>
+  <div class="filters">
+    <div class="dd" id="ddp">
+      <button class="ddb" aria-haspopup="true" aria-expanded="false" aria-label="תקופה"><span id="pl">היום</span><span class="arr">▼</span></button>
+      <div class="ddm hide" role="menu">
+        <button class="it" role="menuitemradio" data-p="today" aria-checked="true">היום</button>
+        <button class="it" role="menuitemradio" data-p="7">7 ימים</button>
+        <button class="it" role="menuitemradio" data-p="month">החודש</button>
+        <button class="it" role="menuitemradio" data-p="prev">חודש שעבר</button>
+        <button class="it" role="menuitemradio" data-p="one">תאריך מסוים</button>
+        <div class="sub hide" id="sub-one">
+          <label>תאריך <input type="date" id="d1"></label>
+          <button class="go" data-go="one">הצג</button>
+        </div>
+        <button class="it" role="menuitemradio" data-p="range">בין תאריכים</button>
+        <div class="sub hide" id="sub-range">
+          <label>מתאריך <input type="date" id="r1"></label>
+          <label>עד תאריך <input type="date" id="r2"></label>
+          <button class="go" data-go="range">הצג</button>
+        </div>
+      </div>
+    </div>
+    <div class="dd" id="ddh">
+      <button class="ddb" aria-haspopup="true" aria-expanded="false" aria-label="שעות"><span id="hl">כל השעות</span><span class="arr">▼</span></button>
+      <div class="ddm hide" role="menu">
+        <button class="it" role="menuitemradio" data-h="all" aria-checked="true">כל השעות</button>
+        <button class="it" role="menuitemradio" data-h="shift">מתום משמרת</button>
+        <button class="it" role="menuitemradio" data-h="range">בין שעה לשעה</button>
+        <div class="sub hide" id="sub-hours">
+          <label>משעה <input type="time" id="t1" value="09:00" step="900"></label>
+          <label>עד שעה <input type="time" id="t2" value="13:00" step="900"></label>
+          <button class="go" data-go="hours">הצג</button>
+        </div>
+      </div>
+    </div>
+    <!--OWNER--><button class="expb owneronly" id="expbtn">הסברים</button><!--/OWNER-->
+  </div>
+</div>
+<p class="when" id="when">טוען נתונים…</p>
+
+<div id="sc"></div>
+
+<!--OWNER--><div class="note exp owneronly">
+  <p><b>השורה של כל סניף</b> מראה שלושה מספרים בשתי קבוצות. הטור הימני, עם הכותרת הכחולה, הוא טלפון. מתוך הלקוחות שהתקשרו לסניף: לכמה ענה נציג, גם אם הוא מסניף אחר. שני הטורים השמאליים, עם הכותרת הירוקה, הם וואטסאפ. מתוך הלקוחות שכתבו בוואטסאפ: לכמה נציג התקשר, ולכמה נציג התקשר תוך שעה. לחיצה על השורה פותחת את כל הפירוט של הסניף. הסניפים ממוינים מהנמוך לגבוה לפי "נציג ענה" (הבקשה, 3.12.2026): קודם האחוז, ובאחוז שווה קודם מי שענה לפחות לקוחות. לחיצה על אחת משלוש הכותרות ממיינת לפיה, ולחיצה נוספת הופכת את הסדר. שורה בלי מדידה מופיעה אחרי השורות שנמדדו, ו"כל הסניפים" תמיד בסוף.</p>
+  <p><b>איך סופרים.</b> בכל מקום בדף, השורות שמתחת למספר הן חלק ממנו, והאחוזים בכל פירוק מסתכמים ל-100.</p>
+  <p><b>לקוחות כתבו בוואטסאפ</b> = פניות וואטסאפ של מחלקת המכירות בגלאסיקס שבהן הלקוח כתב לפחות הודעה אחת. כל פנייה נספרת פעם אחת, לפי השעה של ההודעה הראשונה של הלקוח. הסניף נקבע לפי המשתמש שהפנייה רשומה עליו בגלאסיקס.</p>
+  <p><b>נציג התקשר אליהם</b> = מישהו מהחברה חייג למספר של הלקוח אחרי ההודעה הראשונה שלו, בלי הגבלת זמן (הבקשה, 3.12.2026). <b>תוך שעה · אחרי שעה עד 24 שעות · אחרי יותר מ-24 שעות</b> = כמה זמן עבר מההודעה הראשונה של הלקוח עד החיוג הראשון אליו, בין אם הלקוח ענה ובין אם לא. שלוש השורות האלה הן חלק מ"נציג התקשר אליהם", והאחוז שלהן הוא מתוך כל הפניות. הספירה נכונה לרגע שבו הדף נבנה: פנייה מהימים האחרונים עוד יכולה לקבל שיחה, ולכן כדי להשוות שבוע לשבוע מסתכלים על "תוך שעה". שני דברים לאישור: הזמן נספר מרגע ההודעה גם כשהלקוח כתב בזמן שהסניפים סגורים, והספים הם שעה ו-24 שעות.</p>
+  <p><b>נציג ענה רק בכתב</b> = לא הייתה שיחה כזו, אבל נציג כתב בפנייה. מתי הנציג כתב בפעם הראשונה לא שמור אצלנו, ולכן אין מדידת מהירות למענה בכתב. <b>לא קיבלו מענה</b> = לא שיחה ולא הודעה מנציג. "נציג כתב" נספר לפי מונה הודעות הנציג של גלאסיקס; לא נבדק אם בפניות שרשומות על הבוט המונה כולל הודעות אוטומטיות.</p>
+  <p><b>לקוחות חדשים כתבו בוואטסאפ</b> (הגדרה לאישור) = פניות של לקוחות שהמספר שלהם לא הופיע בגלאסיקס אף פעם לפני כן, לא בוואטסאפ ולא בשיחה. הם חלק מ"לקוחות כתבו בוואטסאפ". השורה שמתחת למספר: לכמה מהלקוחות החדשים האלה נציג התקשר. הנתונים בגלאסיקס מתחילים בינואר 2026.</p>
+  <p><b>לקוחות התקשרו לסניף</b> = שיחות טלפון שבהן הלקוח בחר את הסניף בנתב. <b>נציג מהסניף ענה</b> = ענתה שלוחה של אותו סניף, מיד או אחרי שהשיחה עברה למעגל מכירות. <b>נציג מסניף אחר ענה</b> = הסניף לא ענה, השיחה עברה למעגל מכירות וענתה שלוחה של סניף אחר. <b>אף אחד לא ענה</b> = אף שלוחה לא ענתה לשיחה.</p>
+  <p><b>לקוחות התקשרו למעגל מכירות</b> = שיחות טלפון שבהן הלקוח לחץ 2 (מכירות) בלי לבחור סניף. הן לא שייכות לסניף ולכן מופיעות רק בסיכום למעלה.</p>
+  <p><b>נציגים התקשרו ללקוחות</b> = כל השיחות שחויגו מהשלוחות של הסניפים, לכל מספר ומכל סיבה (גם מספר שאינו של לקוח): חזרה להודעת וואטסאפ, חזרה לשיחה שלא נענתה, או שיחה אחרת. <b>הלקוח ענה</b> = הצד השני ענה לשיחה.</p>
+  <p><b>חיפה</b>: במרכזייה אין תור של חיפה, לכן אין ספירה של שיחות שנכנסו לסניף.</p>
+  <p><b>לחיצה על שורה</b> פותחת את הרשימה שמאחוריה. המשולש ליד "נציג התקשר אליהם" פותח את החלוקה לפי זמן. מספר טלפון מוצג רק ב-4 ספרות אחרונות, ורק אם הייתה שיחת טלפון עם הלקוח (בגלאסיקס שמור אצלנו רק מספר מוצפן). "פתח את השיחה בגלאסיקס" נפתח רק למי שמחובר לגלאסיקס, ו"הקלטה" רק למי שמחובר ללוח של ווייסנטר. "כל שיחות הטלפון עם הלקוח" כולל שיחות שנציג חייג אליו ושיחות שלו שהגיעו לתור, מתחילת הנתונים בדף; שיחה שנותקה בנתב לפני התור לא מופיעה.</p>
+  <p><b>בחירת שעות</b>: לפי השעה שבה הלקוח כתב או התקשר, ובשיחות של נציגים לפי שעת החיוג.</p>
+  <p><b>מתום משמרת</b> = מה שהגיע כשכל הסניפים סגורים: מהסגירה של הסניף שנסגר הכי מאוחר עד הפתיחה של הסניף שנפתח הכי מוקדם. כל לילה שייך ליום שנפתחים אחריו, כך ש"היום" מראה מהסגירה אתמול עד הפתיחה הבוקר, ואחרי הסגירה של היום גם את מה שהגיע מאז. השעות נקראות מהאתר בכל בנייה של הדף: <span id="shx"></span>. ערבי חג לא מטופלים בנפרד.</p>
+  <p><b>מי בגלאסיקס שייך לאיזה סניף</b> (נגזר ממי חייג ללקוחות, לאישור): <span id="agmap"></span>. <b>לא רשום על סניף</b>: <span id="cmap"></span>.</p>
+</div><!--/OWNER-->
+
+<div class="ov hide" id="ov" role="dialog" aria-modal="true" aria-labelledby="pt">
+  <div class="pn">
+    <div class="ph"><div><div class="pt" id="pt"></div><div class="ps" id="ps"></div></div><button class="x" id="px" aria-label="סגור">×</button></div>
+    <div class="pb" id="pb"></div>
+  </div>
+</div>
+
+<div class="ask">
+  <input id="q" placeholder="שאל את הינשוף על המספרים כאן…">
+  <button id="askb">שאל</button>
+</div>
+
+<script>
+(async function(){
+const whenEl = document.getElementById('when'), scEl = document.getElementById('sc');
+document.addEventListener('DOMContentLoaded', () => {       // כפתור התפריט של הינשוף נכנס לשורת הכותרת, כדי לא לדחוף את הטבלה למטה
+  const h = document.getElementById('owlham'); if (!h) return;
+  const bar = h.parentNode, row = document.querySelector('.trow'); row.insertBefore(h, row.firstChild); if (bar && bar.classList.contains('owlbar')) bar.remove(); });
+let DATA;
+try {
+  const r = await fetch('/api/calls/board', {credentials: 'same-origin', cache: 'no-store'});
+  if (r.status === 401){ location.href = '/login'; return; }
+  if (r.status === 403){ location.href = '/'; return; }
+  if (!r.ok) throw new Error('http ' + r.status);
+  DATA = await r.json();
+} catch (e) {
+  whenEl.textContent = '';
+  scEl.innerHTML = '<div class="card solo"><div class="none">הנתונים לא נטענו.</div><button class="more" id="retry">נסה שוב</button></div>';
+  document.getElementById('retry').onclick = () => location.reload();
+  return;
+}
+const D = DATA, N = D.days.length, T = N - 1;
+const st = {a:T, b:T, h1:0, h2:1440, p:'today', h:'all'};
+// מהירות החזרה: דקות מההודעה הראשונה של הלקוח עד החיוג הראשון אליו. LAGF 10 = מרגע ההודעה · 11 = מפתיחת הסניפים אם הלקוח כתב כשהיו סגורים
+const LAGF = 10, spd = l => l < 60 ? 2 : l < 1440 ? 3 : 4;
+for (const e of D.glx) if (e[3] === 2) e[3] = spd(e[LAGF]);   // 2 תוך שעה · 3 אחרי שעה עד 24 שעות · 4 אחרי יותר מ-24 שעות
+const openExt = new Set();
+const openGrp = new Set();   // החלוקה לפי זמן מתחת לנציג התקשר אליהם: סגורה עד שלוחצים על המשולש (הבקשה, 3.12.2026)
+const fmt = n => (n||0).toLocaleString('he-IL');
+const pct = (a,b) => b ? Math.round(100*a/b) : 0;
+function pcts(xs, n){ if (!n) return xs.map(() => 0); const raw = xs.map(x => 100 * x / n), fl = raw.map(Math.floor);
+  const rem = 100 - fl.reduce((a,b) => a + b, 0), ord = raw.map((r,i) => [r - fl[i], i]).sort((a,b) => b[0] - a[0]);
+  for (let k = 0; k < rem && k < ord.length; k++) fl[ord[k][1]]++; return fl; }
+const fD = i => { const s = D.days[i]; return (+s.slice(8,10)) + '.' + (+s.slice(5,7)); };
+const DOW = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+const dow = i => 'יום ' + DOW[new Date(D.days[i] + 'T12:00:00').getDay()];
+const SH = D.shift;
+const ivOf = dt => { const g = dt.getDay(); return g === 5 ? SH.fri : g === 6 ? SH.sat : SH.wk; };
+const dateOf = i => new Date(D.days[i] + 'T12:00:00');
+const IV = D.days.map((_, i) => ivOf(dateOf(i)));
+const hhmm = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+// מתום משמרת: מה שהגיע כשכל הסניפים סגורים. כל לילה שייך ליום שנפתחים אחריו.
+const waitDay = (d,m) => m < IV[d][0] ? d : m >= IV[d][1] ? d + 1 : -1;
+const inWin = (d,m) => {
+  if (st.h === 'shift'){ const w = waitDay(d,m); return w >= 0 && ((w >= st.a && w <= st.b) || (st.b === T && w === T + 1)); }
+  return d >= st.a && d <= st.b && (st.h1 <= st.h2 ? (m >= st.h1 && m < st.h2) : (m >= st.h1 || m < st.h2));
+};
+function hoursText(){
+  if (st.h !== 'shift') return document.getElementById('hl').textContent;
+  if (st.a !== st.b) return 'מתום משמרת: כל לילה, מהסגירה עד הפתיחה';
+  const pv = dateOf(st.a); pv.setDate(pv.getDate() - 1);
+  return 'מתום משמרת: יום ' + DOW[pv.getDay()] + ' ' + hhmm(ivOf(pv)[1]) + ' עד ' + dow(st.a) + ' ' + hhmm(IV[st.a][0]);
+}
+function agg(){
+  const nb = D.branches.length;
+  const R = D.reps.map(() => ({o:0, oa:0, ai:0}));
+  const I = D.branches.map(() => [0,0,0,0]);
+  const G = Array.from({length: nb + 1}, () => ({n:0, o:[0,0,0,0,0], nw:0, nwc:0}));
+  const C = {n:0, a:0};
+  for (const [r,d,m,a] of D.out) if (inWin(d,m)) { R[r].o++; R[r].oa += a; }
+  for (const [r,d,m] of D.ain) if (inWin(d,m)) R[r].ai++;
+  for (const [b,d,m,o] of D.inc) if (inWin(d,m)) I[b][o]++;
+  for (const [d,m,a] of D.cir) if (inWin(d,m)) { C.n++; C.a += a; }
+  for (const [b,d,m,o,w] of D.glx) if (inWin(d,m)) { G[b].n++; G[b].o[o]++; G[b].nw += w; if (w && o >= 2) G[b].nwc++; }
+  return {R, I, G, C};
+}
+function block(title, n, unit, parts, key){
+  const ps = pcts(parts.map(x => x[2]), n);
+  const gk = grp => key.t + ':' + key.b + ':' + grp, sumOf = grp => parts.reduce((s, q) => s + (q[4] === grp ? q[2] : 0), 0);
+  const segs = [], inBar = new Set();     // הפס מראה מה שהשורות מראות: קבוצה סגורה = צבע אחד
+  parts.forEach(([c,l,x,code,grp]) => { if (grp && !openGrp.has(gk(grp))){ if (!inBar.has(grp)){ inBar.add(grp); segs.push([c, sumOf(grp)]); } } else segs.push([c, x]); });
+  const bar = n ? `<div class="sbar" aria-hidden="true">${segs.map(([c,x]) => x ? `<i class="${c}" style="width:${100*x/n}%"></i>` : '').join('')}</div>` : '';
+  const ln = (c, shown, full, x, p, code, sub) => `<li><button class="ln${sub ? ' sb' : ''}" ${x ? '' : 'disabled'} data-t="${key.t}" data-b="${key.b}" data-o="${code}" data-h="${title}" data-l="${full}"><span class="dot ${c}"></span><span>${shown}</span><span class="c">${fmt(x)}</span><span class="p">${p}%</span><span class="chev" aria-hidden="true">‹</span></button></li>`;
+  const done = new Set(); let rows = '';
+  parts.forEach(([c,l,x,code,grp,sh], i) => {       // grp: שורה אחת לקבוצה. המשולש פותח את החלקים שלה, והמספר פותח את הרשימה של כולם
+    if (!grp){ rows += ln(c, l, l, x, ps[i], code, false); return; }
+    const ix = parts.map((q,j) => q[4] === grp ? j : -1).filter(j => j >= 0), gx = sumOf(grp), op = openGrp.has(gk(grp));
+    if (!done.has(grp)){ done.add(grp);
+      rows += `<li class="gl"><button class="ln gt" ${gx ? '' : 'disabled'} data-grp="${gk(grp)}" aria-expanded="${op}"><span class="dot ${c}"></span><span>${grp}<span class="arr" aria-hidden="true">${op ? '▲' : '▼'}</span></span></button>` +
+        `<button class="ln lg" ${gx ? '' : 'disabled'} data-t="${key.t}" data-b="${key.b}" data-o="${ix.map(j => parts[j][3]).join(',')}" data-h="${title}" data-l="${grp}" aria-label="${grp}: רשימת הלקוחות"><span class="c">${fmt(gx)}</span><span class="p">${ix.reduce((s,j) => s + ps[j], 0)}%</span><span class="chev" aria-hidden="true">‹</span></button></li>`; }
+    if (gx && op) rows += ln(c, sh, l, x, ps[i], code, true);
+  });
+  const list = n ? `<ul class="br">${rows}</ul>` : `<div class="none">אין בזמן שנבחר</div>`;
+  return `<div class="blk"><div class="hd">${chi(title)}<span class="k">${title}</span><span class="v">${fmt(n)}</span><span class="u">${unit}</span></div>${bar}${list}</div>`;
+}
+const CALLED = 'נציג התקשר אליהם';
+const waParts = g => [['g', CALLED + ' תוך שעה', g.o[2], 2, CALLED, 'תוך שעה'], ['g2', CALLED + ' אחרי שעה עד 24 שעות', g.o[3], 3, CALLED, 'אחרי שעה עד 24 שעות'],
+  ['g3', CALLED + ' אחרי יותר מ-24 שעות', g.o[4], 4, CALLED, 'אחרי יותר מ-24 שעות'], ['m','נציג ענה רק בכתב',g.o[1],1], ['r','לא קיבלו מענה',g.o[0],0]];
+const openBr = new Set();   // מבט אחד: כל השורות מקופלות בהתחלה. -1 כל הסניפים · 0..4 סניף · 5 לא רשום על סניף
+const srt = {c:0, dir:1};   // מיון: c 0 נציג ענה · 1 נציג התקשר אליהם · 2 נציג התקשר תוך שעה · dir 1 מהנמוך לגבוה, -1 מהגבוה לנמוך
+const SL = ['נציג ענה', 'נציג התקשר אליהם', 'נציג התקשר תוך שעה'];
+const IC = {tel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>',
+  wa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/></svg>'};
+const CH = {'לקוחות התקשרו לסניף': 'tel', 'לקוחות כתבו בוואטסאפ': 'wa'};   // ערוץ = צבע + סמל, אותו דבר בכותרת, בשורה ובפירוט
+const chi = t => CH[t] ? `<span class="chi ${CH[t]}">${IC[CH[t]]}</span>` : '';
+const kpi = (x, n, none, g) => n ? `<span class="kc ${g}"><b>${pct(x,n)}%</b><span class="mb"><span style="width:${100*x/n}%"></span></span><small>${fmt(x)} מתוך ${fmt(n)}</small></span>` : `<span class="kc none ${g}">${none}</span>`;
+function render(){
+  const A = agg(), nb = D.branches.length;
+  const days = st.a === st.b ? dow(st.a) + ' ' + fD(st.a) : fD(st.a) + ' עד ' + fD(st.b);
+  document.getElementById('when').textContent = days + ' · ' + hoursText() + ' · טלפון מעודכן עד ' + D.last + ' · וואטסאפ עד ' + D.glast;
+  let out=0, outA=0, gm=0, gnew=0, gnc=0, inn=0, inA=0;
+  A.R.forEach(r => { out += r.o; outA += r.oa; });
+  const GA = {o:[0,0,0,0,0]};
+  A.G.forEach(g => { gm += g.n; gnew += g.nw; gnc += g.nwc; g.o.forEach((x,i) => GA.o[i] += x); });
+  A.I.forEach(i => { const n = i[0]+i[1]+i[2]+i[3]; inn += n; inA += n - i[0]; });
+  const tile = (k, n, u, s) => `<div class="b"><div class="k">${k}</div><div class="v">${fmt(n)} <span class="u">${u}</span></div><div class="s">${s}</div></div>`;
+  const of = (w, x, n) => n ? `${w} <b>${fmt(x)}</b> · ${pct(x,n)}%` : 'אין בזמן שנבחר';
+  const noq = D.branches.filter((b, i) => !D.hasq.includes(i));
+  const called = g => g.o[2] + g.o[3] + g.o[4];
+  const say = (x, n) => n ? fmt(x) + ' מתוך ' + fmt(n) : 'אין';
+  // שורה מקופלת: שם · נציג ענה ללקוחות שהתקשרו · נציג התקשר ללקוחות שכתבו · מהם תוך שעה. הפירוט נפתח בלחיצה
+  const row = (k, name, incCell, incSay, g, n, body) => { const op = openBr.has(k);
+    return `<div class="bx"><button class="rw" data-br="${k}" aria-expanded="${op}" aria-label="${name}. לקוחות התקשרו לסניף, נציג ענה: ${incSay}. לקוחות כתבו בוואטסאפ, נציג התקשר אליהם: ${say(called(g), n)}, תוך שעה: ${say(g.o[2], n)}.">
+      <span class="nm">${name}<span class="arr">${op ? '▲' : '▼'}</span></span>${incCell}${kpi(called(g), n, 'אין פניות', 'w1')}${kpi(g.o[2], n, '', 'w2')}</button>${op ? `<div class="dt">${body()}</div>` : ''}</div>`; };
+  const hdr = `<div class="bhd"><span class="gb tel" style="grid-area:1/2" aria-hidden="true"><span class="cw">${IC.tel}טלפון</span><span class="cd2">לקוחות התקשרו לסניף</span></span><span class="gb wa" style="grid-area:1/4/2/6" aria-hidden="true"><span class="cw">${IC.wa}וואטסאפ</span><span class="cd2">לקוחות כתבו בוואטסאפ</span></span>` +
+    SL.map((l, c) => { const on = srt.c === c, w = srt.dir > 0 ? 'מהנמוך לגבוה' : 'מהגבוה לנמוך';
+      return `<button class="sh ${['tel','w1','w2'][c]}${on ? ' on' : ''}" style="grid-area:2/${[2,4,5][c]}" data-sort="${c}" aria-label="${c ? 'וואטסאפ' : 'טלפון'}: מיון לפי ${l}${on ? ', עכשיו ' + w : ''}"><b>${l}${on ? (srt.dir > 0 ? ' ▲' : ' ▼') : ''}</b><small>${on ? w : 'מיון ↕'}</small></button>`; }).join('') + `</div>`;
+  const allBody = () => block('לקוחות כתבו בוואטסאפ', gm, 'פניות', waParts(GA), {t:'g', b:-1}) + `<div class="blk"><div class="all">` +
+    tile('לקוחות חדשים כתבו בוואטסאפ', gnew, 'פניות', of('נציג התקשר אליהם', gnc, gnew)) +
+    tile('לקוחות התקשרו לסניפים', inn, 'שיחות טלפון' + (noq.length ? ', לא כולל ' + noq.join(', ') : ''), of('נציג ענה', inA, inn)) +
+    tile('לקוחות התקשרו למעגל מכירות', A.C.n, 'שיחות טלפון, בלי לבחור סניף', of('נציג ענה', A.C.a, A.C.n)) +
+    tile('נציגים התקשרו ללקוחות', out, 'שיחות טלפון', of('הלקוח ענה', outA, out)) + `</div></div>`;
+  const brBody = bi => () => {
+    const reps = D.reps.map((r,i) => ({s:r.s, b:r.b, ...A.R[i]})).filter(r => r.b === bi).sort((x,y) => y.o - x.o);
+    const o = reps.reduce((s,r) => s + r.o, 0), oa = reps.reduce((s,r) => s + r.oa, 0);
+    const i = A.I[bi], n = i[0]+i[1]+i[2]+i[3];
+    const incParts = [['g','נציג מהסניף ענה',i[1],1], ['m','נציג מסניף אחר ענה',i[2],2]].concat(i[3] ? [['z','ענתה שלוחה שאינה של סניף',i[3],3]] : [], [['r','אף אחד לא ענה',i[0],0]]);
+    const tbl = reps.length ? `<table><tr><th>שלוחה</th><th class="n">הנציג התקשר ללקוחות</th><th class="n">הלקוח ענה</th><th class="n">הנציג ענה ללקוחות שהתקשרו</th></tr>` +
+      reps.map(r => `<tr><td>${r.s}</td><td class="n">${fmt(r.o)}</td><td class="n">${fmt(r.oa)} <small>${pct(r.oa,r.o)}%</small></td><td class="n">${fmt(r.ai)}</td></tr>`).join('') + `</table>` : '<div class="none">אין שלוחות של הסניף במרכזייה</div>';
+    const op = openExt.has(bi);
+    return block('לקוחות כתבו בוואטסאפ', A.G[bi].n, 'פניות', waParts(A.G[bi]), {t:'g', b:bi}) +
+      (D.hasq.includes(bi) ? block('לקוחות התקשרו לסניף', n, 'שיחות טלפון', incParts, {t:'i', b:bi})
+        : `<div class="blk"><div class="hd">${chi('לקוחות התקשרו לסניף')}<span class="k">לקוחות התקשרו לסניף</span><span class="u">אין מדידה · במרכזייה אין תור של ${D.branches[bi]}</span></div></div>`) +
+      block('נציגי הסניף התקשרו ללקוחות', o, 'שיחות טלפון', [['g','הלקוח ענה',oa,1], ['z','הלקוח לא ענה',o-oa,0]], {t:'o', b:bi}) +
+      `<button class="more" data-ext="${bi}" aria-expanded="${op}"><span>${op ? 'סגור שלוחות' : 'לפי שלוחה (' + reps.length + ')'}</span><span class="arr">${op ? '▲' : '▼'}</span></button><div class="${op ? '' : 'hide'}">${tbl}</div>`;
+  };
+  // שורות הסניפים ממוינות לפי העמודה שנבחרה: קודם האחוז שמוצג, ובאחוז שווה קודם מי שהמספר שלו קטן יותר (הבקשה, 3.12.2026: בית שמש 2 מתוך 6 לפני נתניה 5 מתוך 15)
+  const items = D.branches.map((b, bi) => { const i = A.I[bi], n = i[0]+i[1]+i[2]+i[3], q = D.hasq.includes(bi), g = A.G[bi];
+    return {k: bi, v: [q && n ? [n - i[0], n] : null, g.n ? [called(g), g.n] : null, g.n ? [g.o[2], g.n] : null],
+      html: () => row(bi, b, q ? kpi(n - i[0], n, 'אין שיחות', 'tel') : '<span class="kc none tel">אין מדידה</span>', q ? say(n - i[0], n) : 'אין מדידה', g, g.n, brBody(bi))}; });
+  const gN = A.G[nb];
+  items.push({k: nb, v: [null, gN.n ? [called(gN), gN.n] : null, gN.n ? [gN.o[2], gN.n] : null],
+    html: () => row(nb, 'לא רשום על סניף', '<span class="kc none tel">–</span>', 'לא שייך', gN, gN.n,
+      () => `<div class="blk"><div class="none">${D.center.slice(0,2).map(c => c[0]).join(' · ')}</div></div>` + block('לקוחות כתבו בוואטסאפ', gN.n, 'פניות', waParts(gN), {t:'g', b:nb}))});
+  items.sort((x, y) => { const p = x.v[srt.c], q = y.v[srt.c];
+    if (!p || !q) return p ? -1 : q ? 1 : x.k - y.k;                       // בלי מדידה: אחרי כל מי שנמדד, בסדר קבוע
+    return srt.dir * (pct(p[0], p[1]) - pct(q[0], q[1])) || srt.dir * (p[0] - q[0]) || x.k - y.k; });
+  document.getElementById('sc').innerHTML = hdr + items.map(it => it.html()).join('') +
+    row(-1, 'כל הסניפים', kpi(inA, inn, 'אין שיחות', 'tel'), say(inA, inn), GA, gm, allBody);      // הסיכום תמיד בסוף
+}
+const GX = 'https://vitorio-divani.glassix.com/inbox/76943e9f-befa-4655-8802-9f516b7973b1/tickets/';
+const DOWS = ['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'];
+const hm2 = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const tm = (d,m) => 'יום ' + DOWS[dateOf(d).getDay()] + ' ' + fD(d) + ' · ' + hm2(m);
+const dur = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' דק׳';
+const tailS = p => p >= 0 && D.tails[p] ? `<span>טלפון שמסתיים ב-${D.tails[p]}</span>` : '';
+const recA = r => r ? `<a href="${D.recp + r}" target="_blank" rel="noopener">הקלטה</a>` : '';
+let PCX = null;
+function pcOf(p){ if (!PCX){ PCX = new Map(); for (const c of D.pc){ let a = PCX.get(c[0]); if (!a) PCX.set(c[0], a = []); a.push(c); } } return (p >= 0 && PCX.get(p)) || []; }
+function callLine(c){ const who = c[4] >= 0 ? D.cr[c[4]] : '';
+  const t = c[3] ? 'נציג התקשר' + (who ? ' (' + who + ')' : '') + ' · ' + (c[5] ? 'הלקוח ענה, ' + dur(c[6]) : 'הלקוח לא ענה')
+                 : 'הלקוח התקשר · ' + (c[5] ? 'ענה ' + (who || 'נציג') + ', ' + dur(c[6]) : 'אף אחד לא ענה');
+  return `<li><b>${fD(c[1])} ${hm2(c[2])}</b><span>${t}</span>${recA(c[7])}</li>`; }
+function histHtml(p){ const cs = pcOf(p); if (!cs.length) return `<div class="none">אין שיחות טלפון עם הלקוח מאז ${fD(0)}</div>`;
+  return `<button class="hist" aria-expanded="false"><span>כל שיחות הטלפון עם הלקוח (${cs.length})</span><span class="arr">▼</span></button><ul class="cl hide">${cs.slice().sort((a,b) => b[1] - a[1] || b[2] - a[2]).map(callLine).join('')}</ul>`; }
+const lagTxt = l => { const one = (n, a, b, c) => n === 1 ? a : n === 2 ? b : n + ' ' + c, and = x => (/^[0-9]/.test(x) ? ' ו-' : ' ו') + x;
+  if (l < 1) return 'פחות מדקה'; if (l < 60) return one(l, 'דקה', '2 דקות', 'דקות');
+  if (l < 1440){ const h = Math.floor(l / 60), m = l % 60; return one(h, 'שעה', 'שעתיים', 'שעות') + (m ? and(one(m, 'דקה', '2 דקות', 'דקות')) : ''); }
+  const d = Math.floor(l / 1440), h = Math.floor(l % 1440 / 60); return one(d, 'יום', 'יומיים', 'ימים') + (h ? and(one(h, 'שעה', 'שעתיים', 'שעות')) : ''); };
+const firstCall = e => e[10] < 0 ? '' : `<div class="r2"><b>נציג התקשר אחרי ${lagTxt(e[LAGF])}</b>${e[12] >= 0 ? ' (' + D.cr[e[12]] + ')' : ''} · ${e[13] ? 'הלקוח ענה, ' + dur(e[14]) : 'הלקוח לא ענה'}${e[15] ? ' · ' + recA(e[15]) : ''}</div>`;
+const rowG = e => `<div class="row"><div class="r1">${tm(e[1],e[2])} ${tailS(e[5])}${e[4] ? '<span>לקוח חדש</span>' : ''}</div>
+  <div class="r2">הודעות מהלקוח: ${fmt(e[8])} · הודעות מהנציג: ${fmt(e[9])} · רשום בגלאסיקס על: ${D.ag[e[7]] || 'בלי נציג'}</div>${firstCall(e)}
+  <a href="${GX + e[6]}" target="_blank" rel="noopener">פתח את השיחה בגלאסיקס · פנייה ${e[6]}</a>${histHtml(e[5])}</div>`;
+const rowO = e => `<div class="row"><div class="r1">${tm(e[1],e[2])} ${tailS(e[4])}</div>
+  <div class="r2">נציג התקשר (${D.reps[e[0]].s}) · ${e[3] ? 'הלקוח ענה, ' + dur(e[5]) : 'הלקוח לא ענה'}</div>${recA(e[6])}${histHtml(e[4])}</div>`;
+const rowI = e => `<div class="row"><div class="r1">${tm(e[1],e[2])} ${tailS(e[4])}</div>
+  <div class="r2">הלקוח התקשר לסניף ${D.branches[e[0]]} · ${e[3] ? 'ענה ' + (D.cr[e[5]] || 'נציג') + ', ' + dur(e[6]) : 'אף אחד לא ענה'}</div>${recA(e[7])}${histHtml(e[4])}</div>`;
+let LST = null;
+function listItems(t, b, o){
+  const os = String(o).split(',').map(Number), inB = x => b < 0 || x === b;      // b -1 = כל הסניפים · o יכול להיות כמה קודים
+  const it = t === 'g' ? D.glx.filter(e => inB(e[0]) && os.includes(e[3]) && inWin(e[1], e[2]))
+           : t === 'i' ? D.inc.filter(e => inB(e[0]) && os.includes(e[3]) && inWin(e[1], e[2]))
+           : D.out.filter(e => inB(D.reps[e[0]].b) && os.includes(e[3]) && inWin(e[1], e[2]));
+  return it.sort((x,y) => y[1] - x[1] || y[2] - x[2]);
+}
+function openList(t, b, o, title, line){
+  const items = listItems(t, b, o);
+  LST = {items, fn: t === 'g' ? rowG : t === 'i' ? rowI : rowO, shown: 0};
+  document.getElementById('pt').textContent = (b < 0 ? 'כל הסניפים' : b < D.branches.length ? D.branches[b] : 'לא רשום על סניף') + ' · ' + title;
+  document.getElementById('ps').textContent = line + ' · ' + fmt(items.length) + ' ' + (t === 'g' ? 'פניות' : 'שיחות טלפון') + ' · ' + document.getElementById('when').textContent.split(' · טלפון')[0];
+  document.getElementById('pb').innerHTML = ''; moreRows();
+  document.getElementById('ov').classList.remove('hide'); document.body.style.overflow = 'hidden'; document.getElementById('pb').scrollTop = 0; document.getElementById('px').focus();
+}
+function moreRows(){ const pb = document.getElementById('pb'), n = Math.min(LST.shown + 50, LST.items.length), old = pb.querySelector('.morel'); if (old) old.remove();
+  pb.insertAdjacentHTML('beforeend', LST.items.slice(LST.shown, n).map(LST.fn).join('')); LST.shown = n;
+  if (n < LST.items.length) pb.insertAdjacentHTML('beforeend', `<button class="more morel">הצג עוד ${Math.min(50, LST.items.length - n)} · מוצגים ${fmt(n)} מתוך ${fmt(LST.items.length)}</button>`); }
+function closeList(){ document.getElementById('ov').classList.add('hide'); document.body.style.overflow = ''; }
+document.getElementById('px').onclick = closeList;
+document.getElementById('ov').addEventListener('click', e => { if (e.target.id === 'ov') closeList(); });
+document.getElementById('pb').addEventListener('click', e => {
+  const h = e.target.closest('.hist'); if (h){ const ul = h.nextElementSibling, open = ul.classList.toggle('hide'); h.setAttribute('aria-expanded', String(!open)); h.querySelector('.arr').textContent = open ? '▼' : '▲'; return; }
+  if (e.target.closest('.morel')) moreRows();
+});
+function closeAll(){ document.querySelectorAll('.ddm').forEach(m => m.classList.add('hide')); document.querySelectorAll('.ddb').forEach(b => b.setAttribute('aria-expanded','false')); }
+document.querySelectorAll('.ddb').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); const m = b.nextElementSibling, open = m.classList.contains('hide'); closeAll(); if (open){ m.classList.remove('hide'); b.setAttribute('aria-expanded','true'); } }));
+document.addEventListener('click', e => { if (!e.target.closest('.dd')) closeAll(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeAll(); closeList(); } });
+const idx = s => { const i = D.days.indexOf(s); return i < 0 ? (s < D.days[0] ? 0 : T) : i; };
+function mark(box, attr, val){ box.querySelectorAll('.it').forEach(x => x.setAttribute('aria-checked', String(x.dataset[attr] === val))); }
+function setPeriod(p, x, y){
+  if (p === 'today'){ st.a = st.b = T; }
+  else if (p === '7'){ st.a = Math.max(0, T - 6); st.b = T; }
+  else if (p === 'month'){ const pre = D.days[T].slice(0,7); st.a = D.days.findIndex(d => d.startsWith(pre)); st.b = T; }
+  else if (p === 'prev'){ const d = new Date(D.days[T].slice(0,7) + '-01T12:00:00'); d.setMonth(d.getMonth() - 1);
+    const pre = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2,'0'); const ids = D.days.map((s,i) => s.startsWith(pre) ? i : -1).filter(i => i >= 0);
+    if (!ids.length) return false; st.a = ids[0]; st.b = ids[ids.length - 1]; }
+  else if (p === 'one'){ st.a = st.b = idx(x); }
+  else if (p === 'range'){ const i = idx(x), j = idx(y); st.a = Math.min(i,j); st.b = Math.max(i,j); }
+  st.p = p;
+  document.getElementById('pl').textContent = {today:'היום', '7':'7 ימים', month:'החודש', prev:'חודש שעבר'}[p] || (st.a === st.b ? fD(st.a) : fD(st.a) + ' עד ' + fD(st.b));
+  mark(document.getElementById('ddp'), 'p', p); return true;
+}
+document.getElementById('ddp').addEventListener('click', e => {
+  const it = e.target.closest('.it'), go = e.target.closest('.go');
+  if (it){ const p = it.dataset.p; document.getElementById('sub-one').classList.toggle('hide', p !== 'one'); document.getElementById('sub-range').classList.toggle('hide', p !== 'range');
+    if (p === 'one' || p === 'range') return; if (setPeriod(p)){ closeAll(); render(); } }
+  else if (go){ if (go.dataset.go === 'one'){ const v = document.getElementById('d1').value; if (!v) return; setPeriod('one', v); }
+    else { const a = document.getElementById('r1').value, b = document.getElementById('r2').value; if (!a || !b) return; setPeriod('range', a, b); }
+    closeAll(); render(); }
+});
+const mins = v => (+v.slice(0,2)) * 60 + (+v.slice(3,5));
+document.getElementById('ddh').addEventListener('click', e => {
+  const it = e.target.closest('.it'), go = e.target.closest('.go');
+  if (it){ const h = it.dataset.h; document.getElementById('sub-hours').classList.toggle('hide', h !== 'range'); if (h === 'range') return;
+    st.h1 = 0; st.h2 = 1440; st.h = h; document.getElementById('hl').textContent = h === 'shift' ? 'מתום משמרת' : 'כל השעות'; mark(document.getElementById('ddh'), 'h', h); closeAll(); render(); }
+  else if (go){ const a = document.getElementById('t1').value, b = document.getElementById('t2').value; if (!a || !b || a === b) return;
+    st.h1 = mins(a); st.h2 = mins(b); st.h = 'range'; document.getElementById('hl').textContent = a + ' עד ' + b; mark(document.getElementById('ddh'), 'h', 'range'); closeAll(); render(); }
+});
+const onCard = e => { const sh = e.target.closest('.sh'); if (sh){ const c = +sh.dataset.sort; if (srt.c === c) srt.dir = -srt.dir; else { srt.c = c; srt.dir = 1; } render(); return; }
+  const rw = e.target.closest('.rw'); if (rw){ const k = +rw.dataset.br; openBr.has(k) ? openBr.delete(k) : openBr.add(k); render(); return; }
+  const gt = e.target.closest('.gt'); if (gt){ if (!gt.disabled){ const k = gt.dataset.grp; openGrp.has(k) ? openGrp.delete(k) : openGrp.add(k); render(); } return; }
+  const ln = e.target.closest('.ln'); if (ln){ if (!ln.disabled) openList(ln.dataset.t, +ln.dataset.b, ln.dataset.o, ln.dataset.h, ln.dataset.l); return; }
+  const b = e.target.closest('.more'); if (!b) return; const k = +b.dataset.ext; openExt.has(k) ? openExt.delete(k) : openExt.add(k); render(); };
+document.getElementById('sc').addEventListener('click', onCard);
+['d1','r1','r2'].forEach(id => { const el = document.getElementById(id); el.min = D.days[0]; el.max = D.days[T]; });
+document.getElementById('d1').value = D.days[T]; document.getElementById('r1').value = D.days[Math.max(0, T - 6)]; document.getElementById('r2').value = D.days[T];
+const setT = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+const expB = document.getElementById('expbtn'); if (expB) expB.onclick = () => document.body.classList.toggle('exp-on');
+setT('agmap', Object.entries(D.agbr).map(([a,b]) => a + ' ← ' + b).join(' · '));
+setT('shx', 'א׳ עד ה׳ ' + hhmm(SH.wk[0]) + ' עד ' + hhmm(SH.wk[1]) + ' · שישי ' + hhmm(SH.fri[0]) + ' עד ' + hhmm(SH.fri[1]) + ' · מוצאי שבת ' + hhmm(SH.sat[0]) + ' עד ' + hhmm(SH.sat[1]) + ' (נבדק באתר ' + SH.checked + ')');
+setT('cmap', D.center.map(c => c[0] + ' (' + fmt(c[1]) + ')').join(' · '));
+function ask(){ const q = document.getElementById('q').value.trim(); if (!q) return;
+  location.href = 'mailto:Doron@divani.co.il?subject=' + encodeURIComponent('שאלה על וואטסאפ וטלפון לפי סניף') + '&body=' + encodeURIComponent(q); }
+document.getElementById('askb').onclick = ask;
+document.getElementById('q').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
+render();
+})();
+</script>
+</body>
+</html>
