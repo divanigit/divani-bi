@@ -65,6 +65,8 @@ DASH_PASS_ROM = os.environ.get("DASH_PASS_ROM", "")  # רום (הזמנות הא
 DASH_PASS_KEREN = os.environ.get("DASH_PASS_KEREN", "")  # קרן (ספקית האתר): רק בריאות האתר + קלריטי, בלי שמות לקוחות (דורון, 20.10.2026)
 DASH_PASS_KFIR = os.environ.get("DASH_PASS_KFIR", "")  # כפיר (דיגיטאץ'): בריאות האתר בלבד, סיסמה אישית (הבקשה, 12.11.2026)
 DASH_PASS_EYAL = os.environ.get("DASH_PASS_EYAL", "")  # אייל (דיגיטאץ'): בריאות האתר בלבד, סיסמה אישית (הבקשה, 12.11.2026)
+DASH_PASS_DGS_EYAL = os.environ.get("DASH_PASS_DGS_EYAL", "")  # אייל (דיגיטאץ'): מסך המכירות הנפרד /digitouch בלבד, שם משתמש eyal (הבקשה, 7.12.2026)
+DASH_PASS_DGS_ADI = os.environ.get("DASH_PASS_DGS_ADI", "")  # עדי (דיגיטאץ'): מסך המכירות הנפרד /digitouch בלבד, שם משתמש adi (הבקשה, 7.12.2026)
 CLARITY_TOKEN = os.environ.get("CLARITY_TOKEN", "")  # Microsoft Clarity → Settings → Data export → API token
 OWL_CART_SECRET = os.environ.get("OWL_CART_SECRET", "")  # לכידת עגלות מהאתר: חתימת HMAC משותפת עם התוסף
 HEALTH_SHARE_TOKEN = os.environ.get("HEALTH_SHARE_TOKEN", "")  # קישור בריאות האתר לדיגיטאץ' — טוקן נפרד, מסך אחד בלבד, בלי שום גישה לינשוף
@@ -235,6 +237,48 @@ def _is_digi(request: Request) -> bool:
     return _digi_preview(request) or bool(_digi_who(request))
 
 
+# ---------- דיגיטאץ' — מסך המכירות הנפרד (/digitouch) ----------
+# הבקשה, 7.12.2026: "ממשק לדיגיטאץ' עם שני משתמשים אייל ועדי כולל משתמש וסיסמה של 15 תווים ... רק
+# מכירות ... לפי סוכנים לפי סניפים לפי מוצרים ורק עם שם פרטי של הלקוח וללא סימנים מזהים אחרים",
+# נפרד מהינשוף: כניסה משלו (שם משתמש + סיסמה), עוגייה משלו, ושער (_dgs_gate) שמשאיר את מי שמחזיק
+# בה בתוך /digitouch בלבד. העוגייה הזאת אינה _logged_in בשום מסלול אחר של הינשוף.
+DGS_COOKIE = "dvbi_dgs"
+DGS_NAMES = {"eyal": "אייל", "adi": "עדי"}
+DGS_VAT = 0.18                 # מע"מ 18% מ-1.1.2025; המסך מראה הזמנות מ-1.1.2026 בלבד, ולכן שיעור אחד
+DGS_FIRST = dt.date(2026, 1, 1)
+
+
+def _dgs_pass(user: str) -> str:
+    return {"eyal": DASH_PASS_DGS_EYAL, "adi": DASH_PASS_DGS_ADI}.get(user, "")
+
+
+def _dgs_token(user: str) -> str:
+    # מפתח = הסיסמה של אותו אדם: מחיקת DASH_PASS_DGS_<שם> ב-Render מנתקת אותו מיד
+    return hmac.new(_dgs_pass(user).encode("utf-8"), ("divani-bi-dgs-" + user + "-v1").encode("utf-8"),
+                    hashlib.sha256).hexdigest()
+
+
+def _dgs_who(request: Request) -> str:
+    """אייל או עדי (או ריק). לכל אחד סיסמה ועוגייה משלו, כדי שיומן הכניסות יידע מי נכנס
+    ואפשר יהיה לנתק אחד בלי השני."""
+    tok = request.cookies.get(DGS_COOKIE, "")
+    if not tok:
+        return ""
+    for user, label in DGS_NAMES.items():
+        if _dgs_pass(user) and hmac.compare_digest(tok, _dgs_token(user)):
+            return label
+    return ""
+
+
+def _dgs_preview(request: Request) -> bool:
+    # הבעלים רואה את המסך בדיוק כמו אייל ועדי: אותה עוגיית תצוגה, ערך "digisales"
+    return request.cookies.get(PREVIEW_COOKIE, "") == "digisales" and _is_doron(request)
+
+
+def _is_dgs(request: Request) -> bool:
+    return _dgs_preview(request) or bool(_dgs_who(request))
+
+
 def _preview_label(request: Request) -> str:
     """שם התצוגה שהבעלים נמצא בה עכשיו, או ריק."""
     if _keren_preview(request):
@@ -249,6 +293,8 @@ def _preview_label(request: Request) -> str:
         return "שרון"
     if _digi_preview(request):
         return "כפיר ואייל"
+    if _dgs_preview(request):
+        return "אייל ועדי (מכירות)"
     return ""
 
 
@@ -372,7 +418,7 @@ def _is_admin(request: Request, raw: bool = False) -> bool:
     # produce a real digest of the empty key, and anyone able to compute it
     # would be an owner.
     # raw=True: מי הוא באמת, גם כשהוא כרגע רואה את הינשוף כמו קרן
-    if not raw and request.cookies.get(PREVIEW_COOKIE, "") in ("keren", "rom", "yoatz", "dov", "digi", "sharon"):
+    if not raw and request.cookies.get(PREVIEW_COOKIE, "") in ("keren", "rom", "yoatz", "dov", "digi", "sharon", "digisales"):
         return False
     tok = request.cookies.get(COOKIE_NAME, "")
     if DASH_PASS_ADMIN and hmac.compare_digest(tok, _admin_token()):
@@ -790,6 +836,26 @@ async def _dg_gate(request: Request, call_next):
     if path in _DG_PAGE_ALLOW:
         return await call_next(request)
     return RedirectResponse("/site", status_code=303)
+
+
+# דיגיטאץ' — מסך המכירות הנפרד: מי שמחזיק בעוגיית /digitouch (או הבעלים בתצוגה שלהם) נשאר
+# בתוך המסך הזה ושתי קריאות הנתונים שלו. כל כתובת אחרת של הינשוף חוזרת ל-/digitouch.
+_DGS_PAGE_ALLOW = {"/digitouch", "/digitouch/login", "/digitouch/logout", "/view-as/off", "/health"}
+_DGS_API_ALLOW = {"/api/digitouch/sales", "/api/digitouch/sales.xlsx"}
+
+
+@app.middleware("http")
+async def _dgs_gate(request: Request, call_next):
+    if not _is_dgs(request):
+        return await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/"):
+        if path not in _DGS_API_ALLOW or request.method != "GET":
+            return JSONResponse({"error": "auth"}, status_code=403)
+        return await call_next(request)
+    if path in _DGS_PAGE_ALLOW:
+        return await call_next(request)
+    return RedirectResponse("/digitouch", status_code=303)
 
 
 @app.middleware("http")
@@ -1874,6 +1940,215 @@ def view_as_off(request: Request):
     resp = RedirectResponse("/", status_code=303)
     resp.delete_cookie(PREVIEW_COOKIE)
     return resp
+
+
+# ---------- דיגיטאץ' — מסך המכירות הנפרד (/digitouch): מסלולים ----------
+@app.get("/view-as/digisales")
+def view_as_digisales(request: Request):
+    if not _is_doron(request):
+        return RedirectResponse("/", status_code=303)
+    resp = RedirectResponse("/digitouch", status_code=303)
+    resp.set_cookie(PREVIEW_COOKIE, "digisales", max_age=8 * 3600, httponly=True,
+                    secure=True, samesite="lax")
+    return resp
+
+
+_DGS_HTML = "digitouch_sales.html"
+_dgs_cache = {}   # (from, to) -> (time, data). חמש דקות: רענון חוזר לא מריץ שוב שתי שאילתות של שנה
+
+
+def _dgs_today() -> dt.date:
+    return dt.datetime.now(IL).date()
+
+
+def _dgs_range(request: Request):
+    """from/to מהכתובת (YYYY-MM-DD). ברירת מחדל: היום. גבולות: מ-1.1.2026 ועד היום."""
+    today = _dgs_today()
+
+    def one(k):
+        v = (request.query_params.get(k) or "").strip()
+        return dt.date.fromisoformat(v) if v else today      # ValueError -> 400 אצל הקורא
+
+    f, t = one("from"), one("to")
+    f, t = max(f, DGS_FIRST), min(t, today)
+    if f > t:
+        f, t = t, f
+    return f, t
+
+
+def _dgs_data(f: dt.date, t: dt.date) -> dict:
+    """שתי קריאות לסופאבייס (הזמנות, מוצרים) והסיכומים לפי סוכן ולפי סניף נבנים כאן.
+    ההגדרה זהה למסכי הסניפים בינשוף (bi_branch_sources) — אותם חוקי ברזל, אותם ששת הסניפים."""
+    key = (f.isoformat(), t.isoformat())
+    hit = _dgs_cache.get(key)
+    if hit and time.time() - hit[0] < 300:
+        return hit[1]
+    prm = {"p_from": key[0], "p_to": key[1]}
+    orders = sb_rpc("bi_digi_orders", prm) or []
+    products = sb_rpc("bi_digi_products", prm) or []
+    ag, br, net = {}, {}, 0.0
+    for o in orders:
+        n = float(o.get("n") or 0)
+        net += n
+        k = (o.get("a") or "—", o.get("b") or "")
+        a = ag.setdefault(k, {"agent": k[0], "branch": k[1], "orders": 0, "net": 0.0})
+        a["orders"] += 1
+        a["net"] += n
+        b = br.setdefault(k[1], {"branch": k[1], "store": [0, 0.0], "phone": [0, 0.0], "site": [0, 0.0]})
+        ch = {"בטלפון": "phone", "אתר": "site"}.get(o.get("ch"), "store")
+        b[ch][0] += 1
+        b[ch][1] += n
+    agents = sorted(ag.values(), key=lambda x: -x["net"])
+    for a in agents:
+        a["net"] = round(a["net"], 2)
+    branches = []
+    for b in br.values():
+        branches.append({"branch": b["branch"],
+                         "orders": b["store"][0] + b["phone"][0] + b["site"][0],
+                         "net": round(b["store"][1] + b["phone"][1] + b["site"][1], 2),
+                         "store": {"orders": b["store"][0], "net": round(b["store"][1], 2)},
+                         "phone": {"orders": b["phone"][0], "net": round(b["phone"][1], 2)},
+                         "site": {"orders": b["site"][0], "net": round(b["site"][1], 2)}})
+    branches.sort(key=lambda x: -x["net"])
+    data = {"from": key[0], "to": key[1], "vat": DGS_VAT, "first": DGS_FIRST.isoformat(),
+            "today": _dgs_today().isoformat(), "updated": _state.get("last_sync"),
+            "totals": {"orders": len(orders), "net": round(net, 2)},
+            "agents": agents, "branches": branches, "products": products, "orders": orders}
+    _dgs_cache[key] = (time.time(), data)
+    while len(_dgs_cache) > 48:
+        _dgs_cache.pop(next(iter(_dgs_cache)))
+    return data
+
+
+def _dgs_login_html(err: str = "") -> str:
+    e = '<div class="err">' + err + "</div>" if err else ""
+    return ("""<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>ויטוריו דיוואני — מכירות — כניסה</title><style>
+:root{--bd:#0d9668;--bg:#f4f8f6;--card:#ffffff;--line2:#cdd8d2;--tx:#0f1512;--tx3:#53635c;--dfg:#a3271f}
+html,body{background:var(--bg);color:var(--tx);margin:0;font-family:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif}
+.wrap{min-height:100svh;display:flex;align-items:center;justify-content:center;padding:24px}
+.card{width:100%;max-width:400px;background:var(--card);border:1px solid #e2e9e5;border-radius:14px;padding:22px 18px;box-sizing:border-box}
+h1{font-size:19px;font-weight:700;margin:0 0 4px;text-align:center}
+.vd{font-size:12px;letter-spacing:.14em;color:var(--tx3);text-align:center;margin:0 0 14px;direction:ltr}
+p{font-size:13px;color:var(--tx3);margin:0 0 16px;text-align:center}
+label{display:block;font-size:13px;font-weight:700;margin:0 0 6px}
+input{width:100%;height:46px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--tx);font-family:inherit;font-size:16px;padding:0 12px;box-sizing:border-box;margin:0 0 12px}
+button{width:100%;height:46px;border:0;border-radius:10px;background:var(--bd);color:#fff;font-family:inherit;font-size:16px;font-weight:700;cursor:pointer;margin-top:4px}
+.err{color:var(--dfg);font-size:13px;margin:0 0 10px;text-align:center}
+.ft{font-size:12px;color:var(--tx3);text-align:center;margin:14px 0 0}
+</style></head><body><div class="wrap"><form class="card" method="post" action="/digitouch/login" autocomplete="on">
+<div class="vd">VITORIO DIVANI</div><h1>מכירות — כניסה</h1><p>הזמנות מ-1.1.2026 · לפי סוכנים, סניפים ומוצרים</p>""" + e + """
+<label for="u">שם משתמש</label><input id="u" name="u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+<label for="p">סיסמה</label><input id="p" name="p" type="password" autocomplete="current-password" maxlength="40" required>
+<button type="submit">כניסה</button>
+<div class="ft">כל כניסה נרשמת ביומן עם השם והשעה</div>
+</form></div></body></html>""")
+
+
+@app.get("/digitouch/login")
+def dgs_login_get(request: Request):
+    if _is_dgs(request):
+        return RedirectResponse("/digitouch", status_code=303)
+    return HTMLResponse(_dgs_login_html(), headers={"Cache-Control": "no-store"})
+
+
+@app.post("/digitouch/login")
+async def dgs_login_post(request: Request):
+    ip = _client_ip(request)
+    if _too_many_fails(ip):
+        return HTMLResponse(_dgs_login_html("יותר מדי ניסיונות — נסה שוב בעוד עשר דקות"), status_code=429)
+    body = (await request.body()).decode("utf-8", "replace")
+    form = urllib.parse.parse_qs(body)
+    u = form.get("u", [""])[0].strip().casefold()
+    p = form.get("p", [""])[0]
+    user = {"eyal": "eyal", "אייל": "eyal", "adi": "adi", "עדי": "adi"}.get(u, "")
+    if not user or not _match(p, _dgs_pass(user)):
+        _note_fail(ip)
+        _log_login(request, False, (DGS_NAMES.get(user) or u[:20] or "?") + " (דיגיטאץ' מכירות)")
+        return HTMLResponse(_dgs_login_html("שם משתמש או סיסמה שגויים"), status_code=401)
+    _log_login(request, True, DGS_NAMES[user] + " (דיגיטאץ' מכירות)")
+    resp = RedirectResponse("/digitouch", status_code=303)
+    # ספק חיצוני: 30 יום, ואז סיסמה מחדש (כמו כפיר ואייל במסך בריאות האתר)
+    resp.set_cookie(DGS_COOKIE, _dgs_token(user), max_age=60 * 60 * 24 * 30,
+                    httponly=True, secure=_is_https(request), samesite="lax")
+    return resp
+
+
+@app.get("/digitouch/logout")
+def dgs_logout(request: Request):
+    resp = RedirectResponse("/digitouch/login", status_code=303)
+    resp.delete_cookie(DGS_COOKIE)
+    return resp
+
+
+@app.get("/digitouch")
+def dgs_page(request: Request):
+    if not _is_dgs(request):
+        return RedirectResponse("/digitouch/login", status_code=303)
+    try:
+        with open(os.path.join(HERE, _DGS_HTML), encoding="utf-8") as f:
+            html = f.read()
+    except Exception:
+        return HTMLResponse("<div dir='rtl' style='font-family:sans-serif;padding:40px'>המסך לא נמצא.</div>",
+                            status_code=404)
+    who = _dgs_who(request) or "אייל ועדי (תצוגה)"
+    cfg = {"who": who, "today": _dgs_today().isoformat(), "first": DGS_FIRST.isoformat(),
+           "vat": DGS_VAT, "preview": _dgs_preview(request)}
+    inj = "<script>window.DGS=" + json.dumps(cfg, ensure_ascii=False) + ";</script>" + _keren_bar(request)
+    html = html.replace("</head>", inj + chr(10) + "</head>", 1)
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/digitouch/sales")
+def dgs_api_sales(request: Request):
+    if not _is_dgs(request):
+        return JSONResponse({"error": "auth"}, status_code=401)
+    try:
+        f, t = _dgs_range(request)
+    except ValueError:
+        return JSONResponse({"error": "bad date"}, status_code=400)
+    try:
+        data = _dgs_data(f, t)
+    except Exception as e:
+        print("digitouch sales failed:", repr(e)[:200], flush=True)
+        return JSONResponse({"error": "data"}, status_code=502)
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/digitouch/sales.xlsx")
+def dgs_api_xlsx(request: Request):
+    """אקסל: שורה לכל הזמנה (לקוח עם שלוש הזמנות = שלוש שורות), ערך אחד בכל תא, הסכום גם לפני
+    וגם כולל מע"מ. אין בו שעת רכישה: בפריוריטי תאריך ההזמנה (CURDATE) הוא יום בלי שעה."""
+    if not _is_dgs(request):
+        return JSONResponse({"error": "auth"}, status_code=401)
+    try:
+        f, t = _dgs_range(request)
+        data = _dgs_data(f, t)
+    except ValueError:
+        return JSONResponse({"error": "bad date"}, status_code=400)
+    except Exception as e:
+        print("digitouch xlsx failed:", repr(e)[:200], flush=True)
+        return JSONResponse({"error": "data"}, status_code=502)
+    rng = f.strftime("%d.%m.%Y") + " – " + t.strftime("%d.%m.%Y")
+    stamp = dt.datetime.now(IL).strftime("%d.%m.%Y %H:%M")
+    rows = [[("הזמנות ויטוריו דיוואני — " + rng, "t")],
+            [("שורה לכל הזמנה · שם פרטי בלבד · הזמנות (לא אספקות) · הופק " + stamp, "s")],
+            [],
+            [(h, "h") for h in ("מספר הזמנה", "יום הרכישה", "סניף", "ערוץ", "סוכן", "שם פרטי לקוח",
+                                "סכום לפני מע\"מ ₪", "סכום כולל מע\"מ ₪")]]
+    for o in data["orders"]:
+        n = float(o.get("n") or 0)
+        rows.append([(o.get("o") or "", "s"), (o.get("d") or "", "d"), (o.get("b") or "", "s"),
+                     (o.get("ch") or "", "s"), (o.get("a") or "", "s"), (o.get("fn") or "", "s"),
+                     (round(n, 2), "c"), (round(n * (1 + DGS_VAT), 2), "c")])
+    blob = xlsx.build([("הזמנות", rows, [16, 12, 13, 9, 12, 14, 16, 16])])
+    who = _dgs_who(request) or "תצוגה"
+    _log_login(request, True, who + " (דיגיטאץ' מכירות) · אקסל " + rng + " · " + str(len(data["orders"])) + " הזמנות")
+    name = "divani_orders_" + f.strftime("%d.%m.%Y") + "-" + t.strftime("%d.%m.%Y") + ".xlsx"
+    return Response(blob, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": "attachment; filename=" + name,
+                             "Cache-Control": "no-store"})
 
 
 # ---------- חיפוש הזמנות (דורון, 25.10.2026) ----------
