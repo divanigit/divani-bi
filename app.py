@@ -1976,12 +1976,14 @@ def _dgs_range(request: Request):
     return f, t
 
 
-def _dgs_data(f: dt.date, t: dt.date) -> dict:
+def _dgs_data(f: dt.date, t: dt.date, fresh: bool = False) -> dict:
     """שתי קריאות לסופאבייס (הזמנות, מוצרים) והסיכומים לפי סוכן ולפי סניף נבנים כאן.
-    ההגדרה זהה למסכי הסניפים בינשוף (bi_branch_sources) — אותם חוקי ברזל, אותם ששת הסניפים."""
+    ההגדרה זהה למסכי הסניפים בינשוף (bi_branch_sources) — אותם חוקי ברזל, אותם ששת הסניפים.
+    fresh=True (כפתור הרענון במסך, הבקשה 8.12.2026): מדלג על מטמון חמש הדקות, אבל לא יותר
+    מפעם בחמש שניות לאותה תקופה — לחיצות חוזרות לא מריצות שוב ושוב שתי שאילתות של שנה."""
     key = (f.isoformat(), t.isoformat())
     hit = _dgs_cache.get(key)
-    if hit and time.time() - hit[0] < 300:
+    if hit and time.time() - hit[0] < (5 if fresh else 300):
         return hit[1]
     prm = {"p_from": key[0], "p_to": key[1]}
     orders = sb_rpc("bi_digi_orders", prm) or []
@@ -2109,7 +2111,7 @@ def dgs_api_sales(request: Request):
     except ValueError:
         return JSONResponse({"error": "bad date"}, status_code=400)
     try:
-        data = _dgs_data(f, t)
+        data = _dgs_data(f, t, fresh=request.query_params.get("fresh") == "1")
     except Exception as e:
         print("digitouch sales failed:", repr(e)[:200], flush=True)
         return JSONResponse({"error": "data"}, status_code=502)

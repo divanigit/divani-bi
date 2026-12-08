@@ -70,6 +70,8 @@ tr.br td{font-weight:700}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0;align-items:center}
 .btn{min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
 .btn.o{background:var(--card);color:var(--fg);border:1px solid var(--line2)}
+.btn.rf{margin:10px 0 0}
+.btn.rf[disabled]{opacity:.6;cursor:wait}
 .more{margin-top:6px;border:1px solid var(--line2);background:transparent;color:var(--fg);border-radius:10px;min-height:44px;width:100%;font-size:14px;cursor:pointer}
 .note{font-size:12px;color:var(--muted);margin:8px 0 0}
 .err{color:var(--bad);font-weight:700;margin:12px 0 0}
@@ -92,6 +94,7 @@ tr.br td{font-weight:700}
       <button type="button" aria-pressed="true" onclick="setVat(this,true)">כולל מע״מ</button>
       <button type="button" aria-pressed="false" onclick="setVat(this,false)">ללא מע״מ</button>
     </div>
+    <button class="btn o rf" id="rf" type="button" onclick="load(true)">🔄 רענון</button>
   </div>
 
   <div class="kpis">
@@ -137,7 +140,6 @@ tr.br td{font-weight:700}
 
   <div class="btns">
     <a class="btn" id="xl" href="#">⬇ ייצוא לאקסל · שורה לכל הזמנה</a>
-    <button class="btn o" type="button" onclick="load(true)">🔄 רענון</button>
   </div>
   <div class="note">הקובץ: התקופה שנבחרה למעלה · מספר הזמנה, יום, סניף, ערוץ, סוכן, שם פרטי, סכום לפני מע״מ וכולל מע״מ.</div>
 
@@ -157,14 +159,15 @@ function clampF(s){return s<FIRST?FIRST:s}
 function periodDates(k){
   var t=toD(TODAY), f;
   if(k==='today') return [TODAY,TODAY];
+  if(k==='yest'){f=new Date(t);f.setDate(t.getDate()-1);var y=clampF(iso(f));return [y,y]}
   if(k==='week'){f=new Date(t);f.setDate(t.getDate()-t.getDay());return [clampF(iso(f)),TODAY]}
   if(k==='month'){f=new Date(t.getFullYear(),t.getMonth(),1);return [clampF(iso(f)),TODAY]}
   if(k==='last'){f=new Date(t.getFullYear(),t.getMonth()-1,1);var e=new Date(t.getFullYear(),t.getMonth(),0);var fi=clampF(iso(f)),ei=iso(e);if(ei<fi)ei=fi;return [fi,ei]}
   return [rngFrom,rngTo];
 }
-var PER=[['today','היום'],['week','השבוע'],['month','החודש'],['last','חודש שעבר'],['range','בין תאריכים']];
-function label(){var d=periodDates(cur);if(cur==='today')return 'היום · '+heb(d[0]);var nm={week:'השבוע',month:'החודש',last:'חודש שעבר',range:''}[cur];return (nm?nm+' · ':'')+heb(d[0])+' – '+heb(d[1])}
-function subOf(k){var d=periodDates(k);return k==='today'?heb(d[0]):k==='range'?'מ-'+heb(FIRST):heb(d[0])+' – '+heb(d[1])}
+var PER=[['today','היום'],['yest','אתמול'],['week','השבוע'],['month','החודש'],['last','חודש שעבר'],['range','בין תאריכים']];
+function label(){var d=periodDates(cur);if(cur==='today')return 'היום · '+heb(d[0]);if(cur==='yest')return 'אתמול · '+heb(d[0]);var nm={week:'השבוע',month:'החודש',last:'חודש שעבר',range:''}[cur];return (nm?nm+' · ':'')+heb(d[0])+' – '+heb(d[1])}
+function subOf(k){var d=periodDates(k);return (k==='today'||k==='yest')?heb(d[0]):k==='range'?'מ-'+heb(FIRST):heb(d[0])+' – '+heb(d[1])}
 function buildDD(){
   var el=document.getElementById('ddMain');
   var head=PER.filter(function(x){return x[0]===cur})[0][1];
@@ -192,10 +195,11 @@ function load(force){
   document.getElementById('kCnt').textContent='…';document.getElementById('kSum').textContent='…';
   document.getElementById('err').classList.add('hide');
   window.shownLs=100;window.shownPr=50;
-  fetch('/api/digitouch/sales?from='+d[0]+'&to='+d[1]+(force?'&r='+Date.now():''),{credentials:'same-origin',cache:'no-store'})
+  var rf=document.getElementById('rf');if(rf)rf.disabled=true;
+  fetch('/api/digitouch/sales?from='+d[0]+'&to='+d[1]+(force?'&fresh=1&r='+Date.now():''),{credentials:'same-origin',cache:'no-store'})
    .then(function(r){if(r.status===401){location.href='/digitouch/login';return null}if(!r.ok)throw new Error('http '+r.status);return r.json()})
-   .then(function(j){if(!j)return;data=j;render()})
-   .catch(function(e){var el=document.getElementById('err');el.textContent='לא הצלחתי להביא נתונים. נסה רענון.';el.classList.remove('hide');document.getElementById('kCnt').textContent='—';document.getElementById('kSum').textContent='—'});
+   .then(function(j){if(rf)rf.disabled=false;if(!j)return;data=j;render()})
+   .catch(function(e){if(rf)rf.disabled=false;var el=document.getElementById('err');el.textContent='לא הצלחתי להביא נתונים. נסה רענון.';el.classList.remove('hide');document.getElementById('kCnt').textContent='—';document.getElementById('kSum').textContent='—'});
 }
 function render(){
   if(!data)return;
